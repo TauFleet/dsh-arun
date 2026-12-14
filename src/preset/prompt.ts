@@ -68,6 +68,11 @@ export const HOST_SECTIONS: ReadonlySet<string> = new Set([
  */
 export const WORKING_DIRECTORY_CONTEXT = 'working-directory:current';
 
+/** Where the box's README is, and what it says. */
+const README =
+  `${BOX_LAYOUT.readme} says what your container runs and has beside, what services it has, their commands, ` +
+  'and how your programs use them.';
+
 /**
  * Where the model works, how its run ends, and where the box's README is, and
  * when to read it, which follow the persona: what every box has, and what the
@@ -77,11 +82,24 @@ export const WORKING_DIRECTORY_CONTEXT = 'working-directory:current';
 export const WHERE: string =
   'You work in a container of your own, as root, with network access, which has Node.js and bash: the bash and file tools ' +
   'act on it.\n\n' +
-  'No one answers you during the run, so finish the task on your own. When you stop, the run ends, and your last message is the text ' +
-  'your caller gets: make it your answer, and say there if you could not do the task. Your caller gets that text and your out and ' +
-  'replace files; anything else you write in the container is discarded.\n\n' +
-  `${BOX_LAYOUT.readme} says what your container runs and has beside, what services it has, their commands, ` +
-  'and how your programs use them.';
+  'No one answers you during the run, so finish the task on your own. When you stop, with no subagent you started still ' +
+  'working, the run ends, and your last message is the text your caller gets: make it your answer, and say there if you ' +
+  'could not do the task. Your caller gets that text and your out and replace files; anything else you write in the ' +
+  'container is discarded.\n\n' +
+  README;
+
+/**
+ * Where a member of a run works, a session a run's session started, as a
+ * subagent, or a member did, and how its work ends, in place of
+ * {@link WHERE}: in the run's box, with the run's other sessions.
+ */
+export const MEMBER_WHERE: string =
+  'You work in a container, as root, with network access, which has Node.js and bash: the bash and file tools act on ' +
+  'it, which you share with the run you are a subagent of: what you leave in it, the agent that started you and the ' +
+  'other agents of the run see.\n\n' +
+  'Only the agent that started you answers you, so finish your task on your own. When you stop, your last message is ' +
+  'what it gets: make it your answer, and say there if you could not do the task.\n\n' +
+  README;
 
 /**
  * What write and edit each say, once: their tools refuse to change a file the
@@ -154,19 +172,28 @@ export function hiding(host: readonly SkillSummary[]): SkillCandidate[] {
 
 /**
  * The prompt of a session, as dsh assembled it, as it is in a box; for a run's
- * session, as its entry has the run, its own section after `after`.
+ * session, as its entry has the run, its own section after `after`; for a
+ * member of a run, where it works in place of {@link WHERE}, and its working
+ * directory alone after `after`, the run's files being its run's session's.
  */
 export function boxed(
   assembly: PromptPresentation,
   entry: Pick<RunEntry, 'cwd' | 'files'> | undefined,
   after: string = WHERE_SECTION,
+  member = false,
 ): PromptPresentation {
   const added: AssembledSection[] =
     entry === undefined
       ? []
       : [
           // The descriptions are the agent's author's, not prompt variables.
-          {name: RUN_SECTION, text: runText(entry), interpolate: false},
+          {
+            name: RUN_SECTION,
+            text: member
+              ? `Your working directory is ${entry.cwd}.`
+              : runText(entry),
+            interpolate: false,
+          },
         ];
   const merged =
     assembly.sections.some(section => section.name === 'tool:write') &&
@@ -180,7 +207,9 @@ export function boxed(
     .map(section =>
       merged && section.name === 'tool:write'
         ? {...section, text: READ_FIRST}
-        : section,
+        : member && section.name === WHERE_SECTION
+          ? {...section, text: MEMBER_WHERE}
+          : section,
     );
   const at = sections.findIndex(section => section.name === after) + 1;
   return {
@@ -212,10 +241,9 @@ export function apply(ctx: Context, config: Config): void {
     async (_assembly, {agent}, next) => {
       const assembly = await next();
       const sessionId = agent?.session.header.id;
-      if (sessionId === undefined || !runs.isRun(sessionId)) {
-        return boxed(assembly, undefined, after);
-      }
-      return boxed(assembly, await runs.entry(sessionId), after);
+      const run = sessionId === undefined ? undefined : runs.runOf(sessionId);
+      if (run === undefined) return boxed(assembly, undefined, after);
+      return boxed(assembly, await runs.entry(run), after, run !== sessionId);
     },
     {prepend: true},
   );

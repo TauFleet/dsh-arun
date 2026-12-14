@@ -7,7 +7,7 @@
  * @module @sleepymug/dsh-arun/runs/result
  */
 
-import {mkdir, rm} from 'node:fs/promises';
+import {mkdir} from 'node:fs/promises';
 import {createReadStream, createWriteStream} from 'node:fs';
 import {join, posix} from 'node:path';
 import {Readable} from 'node:stream';
@@ -26,6 +26,7 @@ import {unpackTree} from '@sleepymug/fleet-protocol/pack';
 import {FileType} from '@sleepymug/fleet-protocol/box';
 import {messageOf} from '../util/error.ts';
 import type {FleetBoxPort} from './ports.ts';
+import {removeTree} from '../util/remove.ts';
 
 /**
  * Keep the result of a run, which ended as `outcome` says, in `file`: for a
@@ -84,7 +85,7 @@ export async function packIn(
     );
     return ended;
   } finally {
-    await rm(scratch, {recursive: true, force: true});
+    await removeTree(scratch);
   }
 }
 

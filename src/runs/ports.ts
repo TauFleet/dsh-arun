@@ -104,50 +104,56 @@ export interface Started {
 }
 
 /**
- * Which sessions are a run's, and their boxes, as the box world and the
- * preset's plugins use them.
+ * Which sessions work in a run's box, and those boxes, as the box world and
+ * the preset's plugins use them: a run's own session, and its members, the
+ * sessions it started, as dsh's subagents, and those they did, each of which
+ * works in the run's box as the run's session does.
  */
 export interface RunBoxes {
   /**
-   * Whether a session is a run's, at once, so that a caller that cannot wait,
-   * such as a process's start, can ask.
+   * The run a session is, or is a member of, at once, so that a caller that
+   * cannot wait, such as a process's start, can ask; undefined for a session
+   * that works in no run's box.
    */
-  isRun(sessionId: string): boolean;
-  /** A run's registry entry; a session that is not a run's fails. */
+  runOf(sessionId: string): string | undefined;
+  /**
+   * The registry entry of the run a session is, or is a member of; another
+   * session fails.
+   */
   entry(sessionId: string): Promise<RunEntry>;
   /**
-   * The harness whose run a session is, at once; undefined for a session that
-   * is not a run's, or whose harness is not served now.
+   * The harness of the run a session is, or is a member of, at once;
+   * undefined for another session, or one whose harness is not served now.
    */
   harnessOf(sessionId: string): Harness | undefined;
   /**
-   * The agent's working directory in a run's box; undefined for a session that
-   * is not a run's.
+   * The agent's working directory in the box of the run a session is, or is a
+   * member of; undefined for another session.
    */
   cwdOf(sessionId: string): string | undefined;
   /**
-   * Where a path of a run's session's work is in its box: a path in its
+   * Where a path of a session's work is in its run's box: a path in the run's
    * project is in its working directory there, and any other is as it is.
-   * A session that is not a run's keeps its paths.
+   * A session that works in no run's box keeps its paths.
    */
   boxPath(sessionId: string, path: string): string;
   /**
-   * The started box of a run's session, started if it is not, and set up
-   * again from the run's plan if it is gone; or undefined for a session that
-   * is not a run's. While the session is archived, it fails.
+   * The started box of the run a session is, or is a member of, started if it
+   * is not, and set up again from the run's plan if it is gone; or undefined
+   * for another session. While the run's session is archived, it fails.
    */
   boxFor(sessionId: string): Promise<RunBox | undefined>;
   /**
-   * The box of a run's session, as {@link boxFor} gives it, occupied by
-   * `occupant` from before it is asked for until the release, so it is not
-   * stopped for being idle under it; or undefined, occupying nothing, for a
-   * session that is not a run's.
+   * The box of the run a session is, or is a member of, as {@link boxFor}
+   * gives it, occupied by `occupant` from before it is asked for until the
+   * release, so it is not stopped for being idle under it; or undefined,
+   * occupying nothing, for another session.
    */
   hold(sessionId: string, occupant: Occupant): Promise<Held | undefined>;
   /**
-   * Occupy a session's box: it is not stopped for being idle until the
-   * returned release, which only the first call does. Occupy before asking
-   * for the box.
+   * Occupy the box of the run a session is, or is a member of: it is not
+   * stopped for being idle until the returned release, which only the first
+   * call does. Occupy before asking for the box.
    */
   occupy(sessionId: string, occupant: Occupant): () => void;
 }
@@ -156,6 +162,13 @@ export interface RunBoxes {
 export interface RunLifecycle {
   /** Whether a session is a run's: one the runs have, not forgotten. */
   isRun(sessionId: string): boolean;
+  /**
+   * A session started by `parentId`, as a dsh subagent is, is a member of the
+   * run `parentId` is, or is a member of, from now on, until the run is
+   * forgotten: it works in the run's box. Gives that run, or undefined, for a
+   * parent that works in no run's box, and joins nothing.
+   */
+  join(sessionId: string, parentId: string): string | undefined;
   /**
    * The run whose box `box` is, the gateway's id of it; undefined for a box
    * that is no run's.

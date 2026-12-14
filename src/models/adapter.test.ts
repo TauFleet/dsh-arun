@@ -152,6 +152,7 @@ function route(
       },
     },
     runOf: runOfSession({
+      runOf: session => (runs[session] === undefined ? undefined : session),
       harnessOf: session =>
         runs[session] === undefined
           ? undefined

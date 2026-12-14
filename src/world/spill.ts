@@ -24,7 +24,7 @@ export class WorldSpillStore extends SpillStore {
   static inject: string[] = ['arunRuns'];
 
   /** Which sessions are a run's. */
-  private readonly runs: Pick<RunBoxes, 'isRun'>;
+  private readonly runs: Pick<RunBoxes, 'runOf'>;
   /** dsh's local store, for every session that is not a run's. */
   private readonly local: Promise<SpillStore>;
 
@@ -42,7 +42,7 @@ export class WorldSpillStore extends SpillStore {
 
   async saveText(input: SaveTextSpill): Promise<SpillRef> {
     const session = input.owner.sessionId;
-    if (this.runs.isRun(session)) {
+    if (this.runs.runOf(session) !== undefined) {
       throw new Error(
         `${session} is a run's session, whose files are its box's, so it has no spill files`,
       );

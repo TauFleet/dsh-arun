@@ -16,7 +16,7 @@
  * @module @sleepymug/dsh-arun/runs/runs
  */
 
-import {mkdir, open, realpath, rm} from 'node:fs/promises';
+import {mkdir, open, realpath} from 'node:fs/promises';
 import {join, posix} from 'node:path';
 import {Code, ConnectError} from '@connectrpc/connect';
 import {ARUN_SERVICE, isArunBackend, Reason, reasonOf} from '@sleepymug/fleet';
@@ -46,6 +46,7 @@ import type {
 import type {Registry, RunEntry} from './registry.ts';
 import {packIn} from './result.ts';
 import {SessionBox} from './session-box.ts';
+import {removeTree} from '../util/remove.ts';
 
 /**
  * How long a run's box, started, runs while nothing occupies it, unless the
@@ -101,6 +102,12 @@ export class Runs implements RunBoxes, RunLifecycle {
    * they were made and removed since.
    */
   private readonly runs = new Map<string, Run>();
+  /**
+   * The run each member is in, by the member's session: a session a run's
+   * session started, as dsh's subagents, or a member did, which works in the
+   * run's box.
+   */
+  private readonly members = new Map<string, string>();
   /** The run of each box, by the box's id. */
   private readonly boxes = new Map<string, string>();
   /** The harnesses served now, by their services. */
@@ -187,8 +194,20 @@ export class Runs implements RunBoxes, RunLifecycle {
   }
 
   harnessOf(sessionId: string): Harness | undefined {
-    const run = this.runs.get(sessionId);
+    const run = this.of(sessionId);
     return run === undefined ? undefined : this.harnesses.get(run.service);
+  }
+
+  runOf(sessionId: string): string | undefined {
+    return this.runs.has(sessionId) ? sessionId : this.members.get(sessionId);
+  }
+
+  join(sessionId: string, parentId: string): string | undefined {
+    const run = this.runOf(parentId);
+    if (run !== undefined && !this.runs.has(sessionId)) {
+      this.members.set(sessionId, run);
+    }
+    return run;
   }
 
   /**
@@ -248,7 +267,7 @@ export class Runs implements RunBoxes, RunLifecycle {
       };
       return await this.setUp(harness, entry, signal);
     } catch (error) {
-      await rm(folder.dir, {recursive: true, force: true});
+      await removeTree(folder.dir);
       throw error;
     }
   }
@@ -406,7 +425,7 @@ export class Runs implements RunBoxes, RunLifecycle {
   }
 
   entry(sessionId: string): Promise<RunEntry> {
-    return this.registry.get(sessionId);
+    return this.registry.get(this.runOf(sessionId) ?? sessionId);
   }
 
   async planned(sessionId: string): Promise<PlannedRun<unknown>> {
@@ -509,7 +528,7 @@ export class Runs implements RunBoxes, RunLifecycle {
   }
 
   cwdOf(sessionId: string): string | undefined {
-    return this.runs.get(sessionId)?.cwd;
+    return this.of(sessionId)?.cwd;
   }
 
   /**
@@ -517,7 +536,7 @@ export class Runs implements RunBoxes, RunLifecycle {
    * is the agent's working directory in the box.
    */
   boxPath(sessionId: string, path: string): string {
-    const run = this.runs.get(sessionId);
+    const run = this.of(sessionId);
     if (run === undefined) return path;
     if (path === run.project) return run.cwd;
     return path.startsWith(`${run.project}/`)
@@ -534,11 +553,11 @@ export class Runs implements RunBoxes, RunLifecycle {
   }
 
   async hold(sessionId: string, occupant: Occupant): Promise<Held | undefined> {
-    return await this.runs.get(sessionId)?.box.hold(occupant);
+    return await this.of(sessionId)?.box.hold(occupant);
   }
 
   occupy(sessionId: string, occupant: Occupant): () => void {
-    return this.runs.get(sessionId)?.box.occupy(occupant) ?? (() => {});
+    return this.of(sessionId)?.box.occupy(occupant) ?? (() => {});
   }
 
   async runEnded(sessionId: string): Promise<void> {
@@ -586,6 +605,9 @@ export class Runs implements RunBoxes, RunLifecycle {
       await this.registry.delete(sessionId);
       this.runs.delete(sessionId);
       this.boxes.delete(run.box.box);
+      for (const [member, of] of this.members) {
+        if (of === sessionId) this.members.delete(member);
+      }
     });
   }
 
@@ -635,6 +657,12 @@ export class Runs implements RunBoxes, RunLifecycle {
       box: entry.boxAsk,
       harness: entry.harness,
     };
+  }
+
+  /** The run a session is, or is a member of, if any. */
+  private of(sessionId: string): Run | undefined {
+    const run = this.runOf(sessionId);
+    return run === undefined ? undefined : this.runs.get(run);
   }
 
   /** A run's session; another fails. */

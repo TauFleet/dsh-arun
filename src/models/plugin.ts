@@ -31,7 +31,7 @@ export function apply(ctx: Context): void {
     images(session) {
       const store = ctx.get('attachments');
       if (store === undefined) return undefined;
-      const host = session === undefined || !runs.isRun(session);
+      const host = session === undefined || runs.runOf(session) === undefined;
       return {
         store,
         access: ref =>

@@ -21,17 +21,17 @@ client of fleet's gateway, as `ctx.fleet`, at the gateway's address
 
 `ctx.arunRuns` is typed by what each that builds on it uses (`ports.ts`): the
 backend, `RunLifecycle`; and the box world, the presets' plugins and the box
-terminal, `RunBoxes`:
+terminal, `RunBoxes`, which take a run's session or a member of the run (below)
+alike:
 
-- `isRun(session)`, at once, whether a session is a run's;
-- `entry(session)`, a run's registry entry (below);
-- `harnessOf(session)`, at once, the harness whose run a session is, if it is
-  served now;
+- `runOf(session)`, at once, the run a session is, or is a member of;
+- `entry(session)`, the run's registry entry (below);
+- `harnessOf(session)`, at once, the harness of the run, if it is served now;
 - `cwdOf(session)`, at once, the agent's working directory in the run's box;
-- `boxPath(session, path)`, at once, where a path of a run's session's work is
-  in its box: its project, and what is in it, in the agent's working
+- `boxPath(session, path)`, at once, where a path of the session's work is
+  in the run's box: its project, and what is in it, in the agent's working
   directory;
-- `boxFor(session)`, the started box of a run's session, a `RunBox`, its id
+- `boxFor(session)`, the started box of the run, a `RunBox`, its id
   and `api`, the box API of the started box, which a call does not start, the
   world's own holds keeping it started; started if it is not, and set up again
   from the run's plan if it is gone; it fails while the session is archived;
@@ -135,8 +135,18 @@ terminal, `RunBoxes`:
 - **Which sessions are a run's, and which boxes.** The runs read the
   registry's entries as they load, each run's service, user, project, working
   directory and box, and keep them as runs are made, set up again and removed,
-  so that `isRun`, `harnessOf`, `boxPath` and `runOfBox` answer at once, as a
-  process's start, which cannot wait, needs.
+  so that `isRun`, `runOf`, `harnessOf`, `boxPath` and `runOfBox` answer at
+  once, as a process's start, which cannot wait, needs.
+- **A run's members** work in its box as its session does: each session a
+  run's session starts, as dsh's subagents, and each one a member starts,
+  joins the run (`join`) as dsh creates its agent, before its first step, and
+  again as dsh resumes it, as after a restart; the backend's plugin follows
+  dsh's `agent/created`, whose session's header names its parent
+  (`dsh/members.ts`). dsh writes the header itself, so it is all a member is
+  known by, and nothing of it is kept: a member is the run's while the run is
+  not forgotten. Its tools work in the run's box, its turns occupy it, and its
+  model calls are the run's; it has no result, status or release of its own,
+  and the backend sees only its run.
 - **Loading sweeps what a dsh that died left**, before any run is set up: a
   run's folder without an entry, the run's boxes, labelled `dsh.session` with
   its id, then the folder; and the boxes labelled with a run that has an
@@ -153,6 +163,9 @@ terminal, `RunBoxes`:
   shows it, its labels naming its session, and `fleet box rm` removes it.
 - fleet's gateway must be running before dsh-arun loads: its client connects
   at once, and dsh-arun does not start the gateway.
+- A member is known once dsh creates or resumes its agent: before that, as
+  for a subagent's session dsh has not resumed since a restart, its session
+  works in no box.
 
 ## Built on
 

@@ -10,11 +10,12 @@
  */
 
 import type {Context} from '@deepseek-ai/cordis';
-import type {} from '@deepseek-ai/dsh-agent';
+import type {Agent} from '@deepseek-ai/dsh-agent';
 import type {SessionRequestId} from '@deepseek-ai/dsh-api-session-controller';
 import type {SessionWireEvent} from '@deepseek-ai/dsh-api-session-controller/types';
 import type {} from '@deepseek-ai/dsh-permission-presets';
 import type {SessionId} from '@deepseek-ai/dsh-session';
+import type {SubagentRuntime} from '@deepseek-ai/dsh-subagent';
 import type {} from '@deepseek-ai/dsh-workspace';
 import type {Sessions} from '../backend/service.ts';
 import {abortable} from '../util/abort.ts';
@@ -79,6 +80,31 @@ async function logOf(
   return pages.flat().map(record => record.event);
 }
 
+/**
+ * Wait until a session's agent is done with its prompt and with all its
+ * subagents started: as dsh's own one-shot host does, until the agent is
+ * idle, dsh's subagents join no work of its tree still going, and its log has
+ * not moved meanwhile, since a subagent's end, told to it, wakes it again. An
+ * accepted prompt has woken the agent already, so idle means it is done with
+ * it. Without dsh's subagents, the agent's idle is the end.
+ */
+export async function settle(
+  agent: Agent,
+  subagents: SubagentRuntime | undefined,
+  signal: AbortSignal,
+): Promise<void> {
+  for (;;) {
+    await abortable(agent.whenIdle(), signal);
+    const seq = agent.session.seq;
+    const joined =
+      subagents !== undefined &&
+      (await abortable(subagents.waitForTreeWork(agent), signal));
+    if (!joined && agent.status === 'idle' && agent.session.seq === seq) {
+      return;
+    }
+  }
+}
+
 /** dsh's sessions, as the runs' service's {@link Sessions}. */
 export function dshSessions(
   dsh: DshSessionsDeps,
@@ -120,10 +146,10 @@ export function dshSessions(
       );
     },
     async settled(sessionId, signal) {
-      // An accepted prompt has woken the agent already, so idle means it is
-      // done with it.
       const agent = dsh.agents.get(sessionId as SessionId);
-      if (agent !== undefined) await abortable(agent.whenIdle(), signal);
+      if (agent !== undefined) {
+        await settle(agent, dsh.get('subagents'), signal);
+      }
       return resultOf(summarize(await logOf(dsh, sessionId, signal)));
     },
     async history(sessionId, signal) {

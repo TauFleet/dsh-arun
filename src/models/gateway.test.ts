@@ -121,6 +121,7 @@ test("a run's session's call goes through the gateway to its model, saying the r
   const adapter = new FleetAdapter({
     models: ann.models,
     runOf: runOfSession({
+      runOf: session => (session === 'session-run' ? session : undefined),
       harnessOf: session =>
         session === 'session-run' ? {service: {name: 'echo'}} : undefined,
     }),

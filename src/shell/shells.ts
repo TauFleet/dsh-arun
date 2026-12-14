@@ -21,7 +21,7 @@ export type ShellFrame = {output: string} | {exit: ShellEnd};
 
 /** What the shells are built on. */
 export interface ShellsDeps {
-  runs: Pick<RunBoxes, 'isRun' | 'hold' | 'cwdOf'>;
+  runs: Pick<RunBoxes, 'runOf' | 'hold' | 'cwdOf'>;
   newId: () => string;
 }
 
@@ -54,7 +54,7 @@ export class Shells {
     tab: string,
     size: {cols: number; rows: number},
   ): Promise<string | undefined> {
-    if (!this.deps.runs.isRun(sessionId)) return undefined;
+    if (this.deps.runs.runOf(sessionId) === undefined) return undefined;
     const id = this.deps.newId();
     const held = await this.deps.runs.hold(sessionId, {kind: 'terminal', id});
     if (held === undefined) return undefined;

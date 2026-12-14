@@ -6,8 +6,10 @@
  * preset; serves each harness's service through fleet's gateway
  * (./serve.ts), from as long as the harness is served until it is closed, or
  * this plugin unloads; has it follow which sessions dsh archives, whose runs
- * have no box (../dsh/archive.ts), and a run's session's agent occupy its box
- * while it runs (../dsh/turns.ts); and runs the reaper (./reaper.ts), which
+ * have no box (../dsh/archive.ts), each session a run's session starts, as
+ * a subagent, join its run (../dsh/members.ts), and the agent of a run's
+ * session, or of a member, occupy its box while it runs (../dsh/turns.ts);
+ * and runs the reaper (./reaper.ts), which
  * archives the session of a run that ended once its archive grace has passed.
  * Its config is the archive grace.
  * @module @sleepymug/dsh-arun/backend/plugin
@@ -15,6 +17,7 @@
 
 import type {Context} from '@deepseek-ai/cordis';
 import {followArchived} from '../dsh/archive.ts';
+import {followMembers} from '../dsh/members.ts';
 import {dshSessions} from '../dsh/sessions.ts';
 import {followTurns} from '../dsh/turns.ts';
 import type {
@@ -91,6 +94,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
         );
       });
     });
+    followMembers(ctx, runs);
     followTurns(ctx, runs);
     reaper.start();
   } catch (error) {

@@ -256,7 +256,9 @@ export class BoxFileSystem extends FileSystem {
   /** The session the call is for, if it is a run's. */
   protected runCaller(): string | undefined {
     const caller = this.self.agents.currentInitiator()?.session.header.id;
-    return caller !== undefined && this.runs.isRun(caller) ? caller : undefined;
+    return caller !== undefined && this.runs.runOf(caller) !== undefined
+      ? caller
+      : undefined;
   }
 
   /**

@@ -33,7 +33,7 @@ async function folder(t: {
 function world(): Context {
   const ctx = new Context();
   ctx.provide('arunRuns', {
-    isRun: (sessionId: string) => sessionId === RUN,
+    runOf: (sessionId: string) => (sessionId === RUN ? sessionId : undefined),
     hold: () => Promise.reject(new Error('no box here')),
   } as unknown as Runs);
   ctx.provide('agents', {

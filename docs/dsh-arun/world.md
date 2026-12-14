@@ -30,8 +30,9 @@ dsh-base's `spill-local`, which it disables:
 
 - **Whose call it is:** the session of the agent whose turn makes the
   call (`ctx.agents.currentInitiator()`), and no other. A call is a box's
-  when that session is a run's, which the runs know at once
-  (`ctx.arunRuns.isRun`, docs/dsh-arun/runs.md). A call outside every
+  when that session is a run's, or a member's of a run, which the runs know
+  at once (`ctx.arunRuns.runOf`, docs/dsh-arun/runs.md), and the run's box is
+  its box. A call outside every
   turn is no box's, such as the web UI's list of a session's skills, which
   dsh serves from the catalog the session's turns read; before its first
   turn, a run's session lists none of its own skills there.

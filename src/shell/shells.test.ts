@@ -41,7 +41,7 @@ async function make(t: {after(fn: () => Promise<void>): void}): Promise<{
   let ids = 0;
   const shells = new Shells({
     runs: {
-      isRun: sessionId => sessionId === SESSION,
+      runOf: sessionId => (sessionId === SESSION ? sessionId : undefined),
       cwdOf: () => '/run/work',
       hold: (_sessionId, occupant) => box.hold(occupant),
     },

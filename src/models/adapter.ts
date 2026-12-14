@@ -82,19 +82,21 @@ export interface FleetAdapterParts {
 }
 
 /**
- * The run a session is of, as `runs` know it: of its harness's service, by the
- * session's id, while the harness is served.
+ * The run a session is, or is a member of, as `runs` know it: of its
+ * harness's service, by the run's id, while the harness is served.
  */
 export function runOfSession(runs: {
+  runOf(session: string): string | undefined;
   harnessOf(
     session: string,
   ): {readonly service: Pick<Harness['service'], 'name'>} | undefined;
 }): (session: string) => string | undefined {
   return session => {
+    const run = runs.runOf(session);
     const harness = runs.harnessOf(session);
-    return harness === undefined
+    return run === undefined || harness === undefined
       ? undefined
-      : `${harness.service.name}/${session}`;
+      : `${harness.service.name}/${run}`;
   };
 }
 

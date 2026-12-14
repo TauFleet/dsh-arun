@@ -22,6 +22,7 @@ import {join} from 'node:path';
 import type {Outcome} from '@sleepymug/arun';
 import type {BoxAsk, Caller, PlacedFile} from '../harness.ts';
 import {KeyedQueue} from '../util/queue.ts';
+import {removeTree} from '../util/remove.ts';
 
 /**
  * The ids the runs mint: `session-` and a UUID, the form dsh's sessions
@@ -223,7 +224,7 @@ export class Registry {
   async delete(sessionId: string): Promise<void> {
     await this.writes.run(sessionId, async () => {
       await rm(this.file(sessionId), {force: true});
-      await rm(this.files(sessionId).folder, {recursive: true, force: true});
+      await removeTree(this.files(sessionId).folder);
     });
   }
 

@@ -41,6 +41,35 @@ A preset's box, as a harness's patch has it:
       name: '@deepseek-ai/dsh-tool-fs'
 ```
 
+A preset whose agents start subagents, and run commands in the background,
+adds dsh's own tools for them to its box, which dsh's base bundle has at the
+top too, where they are the host's: a subagent is a session of the same
+preset, a member of the run (docs/dsh-arun/runs.md), which works in the run's
+box; a background job is a process of the box's, its tool's; and the run ends
+once its agent and every subagent it started are done
+(docs/dsh-arun/backend.md):
+
+```yaml
+    - id: tool-bash
+      name: '@sleepymug/dsh-arun/preset/tool-bash'
+      config:
+        enableRunInBackground: true
+        promoteOnTimeout: false
+    - id: tool-jobs
+      name: '@deepseek-ai/dsh-tool-jobs'
+    - id: tool-subagent
+      name: '@deepseek-ai/dsh-tool-subagent'
+      config:
+        provider: spawn
+        toolName: subagent
+    - id: tool-subagent-control
+      name: '@deepseek-ai/dsh-tool-subagent-control'
+```
+
+`tool-jobs` gives `job_output`, `job_list` and `job_kill`; `tool-subagent`,
+`subagent`, on dsh's `spawn` provider, a child with a context of its own; and
+`tool-subagent-control`, `send_message`, `interrupt_agent` and `wait_agent`.
+
 ## Design
 
 - **The system prompt** of a run's session is dsh's, shaped by `box-prompt`.
@@ -49,8 +78,13 @@ A preset's box, as a harness's patch has it:
   fleet's has, and nothing of what an image has beside; how its run ends: no
   one answers the model, its last message is the run's text, and its caller
   gets that and its `out` and `replace` files, and nothing else it writes in
-  the box; and that the box README, `/fleet/README.md`, says what the box runs
-  and has beside, what services it has, their commands, and how to use them.
+  the box, once no subagent it started still works; and that the box README,
+  `/fleet/README.md`, says what the box runs and has beside, what services it
+  has, their commands, and how to use them. A member of the run is told, in
+  `box:where`'s place, `MEMBER_WHERE`: that it shares the box with the run
+  it is a subagent of, that only the agent that started it answers it, and
+  that its last message is what that agent gets; and in `box:run`'s, its
+  working directory alone, the run's files being its run's session's.
   From the session's registry entry, after the section `after` names, a
   section, `box:run`, says the agent's working directory, and lists the run's
   files, each with what to do with it, to read, to leave or to change, its
@@ -102,7 +136,7 @@ A preset's box, as a harness's patch has it:
   same name that no one may load, ranked last, so a skill the preset has of
   its own, as from the box, wins over it.
 - **The box is ready before each step** (`box-reset`). Before each step of a
-  run's session that sends messages, the plugin has the box ready, through
+  run's session, or a member's, that sends messages, the plugin has the box ready, through
   `boxFor`, so a failure to set it up fails the step rather than a tool call.
   A session that is not a run's, as one a person gives the preset in the web
   UI, has no box, so each step fails, saying the preset is for runs, before

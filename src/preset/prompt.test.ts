@@ -25,7 +25,8 @@ async function prompted(
   await ctx.plugin(SystemPrompt, {});
   const entry: Run = {cwd: '/run/work', files: {}, ...run};
   ctx.provide('arunRuns', {
-    isRun: (sessionId: string) => sessionId === SESSION,
+    runOf: (sessionId: string) =>
+      sessionId === SESSION ? sessionId : undefined,
     entry: async () => entry,
   } as unknown as Context['arunRuns']);
   await ctx.plugin(boxPrompt, config);
@@ -187,7 +188,7 @@ test("the preset hides the host's tools, such as another bundle's, from each of 
   await ctx.plugin(SystemPrompt, {});
   await ctx.plugin(ToolRuntime, {});
   ctx.provide('arunRuns', {
-    isRun: () => true,
+    runOf: (sessionId: string) => sessionId,
     entry: async () => ({cwd: '/run/work', files: {}}),
   } as unknown as Context['arunRuns']);
   const tool = (name: string): Parameters<typeof ctx.tools.register>[0] =>
@@ -231,7 +232,7 @@ test("the preset hides the host's skills from each of its agents, and from no ot
   await ctx.plugin(SystemPrompt, {});
   await ctx.plugin(SkillRegistry, {});
   ctx.provide('arunRuns', {
-    isRun: () => true,
+    runOf: (sessionId: string) => sessionId,
     entry: async () => ({cwd: '/run/work', files: {}}),
   } as unknown as Context['arunRuns']);
   const skill = (name: string, content: string) => ({
@@ -264,4 +265,35 @@ test("the preset hides the host's skills from each of its agents, and from no ot
     "The preset's greet.",
   );
   assert.deepEqual(await invocable({agent: 'another'}), ['greet', 'office']);
+});
+
+test("a member of a run, a session its session started, is told where it works, as a subagent in the run's box, and its working directory", () => {
+  const assembly = {
+    sections: [
+      {name: boxPrompt.WHERE_SECTION, text: boxPrompt.WHERE},
+      {name: 'tool:bash', text: 'Check the exit code.'},
+    ],
+    contexts: [],
+    variables: {},
+  };
+  const entry = {
+    cwd: '/run/work',
+    files: {
+      report: {mode: 'out', kind: 'file', place: '/run/out/report.md'},
+    },
+  } as unknown as Run;
+  const {sections} = boxPrompt.boxed(
+    assembly,
+    entry,
+    boxPrompt.WHERE_SECTION,
+    true,
+  );
+  assert.deepEqual(
+    sections.map(({name, text}) => [name, text]),
+    [
+      [boxPrompt.WHERE_SECTION, boxPrompt.MEMBER_WHERE],
+      [boxPrompt.RUN_SECTION, 'Your working directory is /run/work.'],
+      ['tool:bash', 'Check the exit code.'],
+    ],
+  );
 });

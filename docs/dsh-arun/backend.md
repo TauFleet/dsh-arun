@@ -83,10 +83,16 @@ another harness, is `not_found`, as one that is not there.
   the session and removes the box and the entry, so a run either started or
   left nothing. A run's operations run one after another, so its start, its
   end, its result and a release keep their order.
-- **A run ends** at the first time its agent is done with its prompt: the
-  backend waits for the agent's `whenIdle()`, then reads the session's whole
-  log with the session controller's `events`, page by page from its end
-  (`dsh/sessions.ts`, `dsh/outcome.ts`). The run succeeded
+- **A run ends** at the first time its agent is done with its prompt and
+  every subagent it started is done too: as dsh's own one-shot host does, the
+  backend waits for the agent's `whenIdle()`, then has dsh's subagents join
+  the work of its tree still going, `waitForTreeWork`, and goes round again
+  until they joined none, the agent is idle and its log has not moved, since a
+  subagent's end, told to it, wakes it again (`dsh/sessions.ts`). A background
+  job is waited for by the agent that started it, as its tool has it, and is
+  ended with the box, once the run ends. The backend then reads the session's
+  whole log with the session controller's `events`, page by page from its end
+  (`dsh/outcome.ts`). The run succeeded
   if its last turn completed, and left what its files ask; its text is the
   last its agent wrote. Any other end is a failure, which says why. What a
   person does in the session later, in the web UI, is the session's, not the
@@ -146,5 +152,7 @@ another harness, is `not_found`, as one that is not there.
 - dsh's session controller, workspace registry and agents
   (`@deepseek-ai/dsh-api-session-controller`, `@deepseek-ai/dsh-workspace`,
   `@deepseek-ai/dsh-agent`), `@deepseek-ai/dsh-permission-presets`, for a
-  session's full access, and `domain/changed`
-  (`@deepseek-ai/dsh-storage-domain`), for the archived sessions.
+  session's full access, `domain/changed`
+  (`@deepseek-ai/dsh-storage-domain`), for the archived sessions, and dsh's
+  subagents' `waitForTreeWork` (`@deepseek-ai/dsh-subagent`), if dsh has
+  them, for a run's end.

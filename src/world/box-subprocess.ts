@@ -160,7 +160,7 @@ export class BoxSubprocessRuntime extends SubprocessRuntime {
   /** The run's session the call is for, whose box serves it. */
   private boxSession(): string {
     const session = this.self.agents.currentInitiator()?.session.header.id;
-    if (session === undefined || !this.runs.isRun(session)) {
+    if (session === undefined || this.runs.runOf(session) === undefined) {
       throw new Error(
         "dsh-arun: this subprocess runtime runs only the processes of a run's session, in its box",
       );

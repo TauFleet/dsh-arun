@@ -66,10 +66,10 @@ such as `anthropic/claude-sonnet-4-5`, the route being `fleet`:
   options are the request's maximum tokens, temperature and session, and its
   effort as pi-ai's thinking level; a request with stop sequences, which
   pi-ai's calls take none of, fails, `UNSUPPORTED_OPTION`. Its headers say
-  dsh's attribution, `attributionHeaders()`, and, for a run's session, the run
-  it is for, `fleet-run`, as the gateway's `arun` names runs,
-  `<service>/<session>`, by the service of the harness whose run the session
-  is, while the harness is served; a session that is no run's says none.
+  dsh's attribution, `attributionHeaders()`, and, for a run's session, or a
+  member's of a run, the run it is for, `fleet-run`, as the gateway's `arun`
+  names runs, `<service>/<run>`, by the service of the run's harness, while the
+  harness is served; a session that is no run's says none.
 - **Images** (`models/context.ts`) are dsh's attachment store's, `ctx.attachments`,
   if dsh has one: each image a user's or a tool's message sends goes as the
   store gives it for the request, after the text dsh names it with, which says
@@ -123,4 +123,4 @@ such as `anthropic/claude-sonnet-4-5`, the route being `fleet`:
   `isContextOverflow`, and its types.
 - `@sleepymug/fleet`'s `fleet.models`, `list` and `endpoint`, and
   `@sleepymug/fleet-protocol/wire`'s `HEADERS.run`, `fleet-run`.
-- `ctx.arunRuns`'s `harnessOf` and `isRun` (docs/dsh-arun/runs.md).
+- `ctx.arunRuns`'s `harnessOf` and `runOf` (docs/dsh-arun/runs.md).

@@ -1090,6 +1090,39 @@ test("a run's project, where dsh runs its work, is the agent's working directory
   assert.equal(later.runs.boxPath(sessionId, project), '/echo/work');
 });
 
+test("a session a run's session started, and one that one started, are members of the run, which work in its box as its session does, until the run is forgotten", async t => {
+  const {work, call} = await fixture(t);
+  const service = await make(
+    work,
+    () => {},
+    new FakeSessions(),
+    new FakeFleet(work, LEFT),
+  );
+  const {sessionId, box} = await create(service, call, work);
+  const {runs} = service;
+  const child = 'session-child';
+  const grandchild = 'session-grandchild';
+  assert.equal(runs.join(child, sessionId), sessionId);
+  assert.equal(runs.join(grandchild, child), sessionId);
+  const project = await realpath(work);
+  for (const member of [child, grandchild]) {
+    assert.equal(runs.runOf(member), sessionId);
+    assert.equal(runs.cwdOf(member), '/echo/work');
+    assert.equal(runs.boxPath(member, `${project}/a`), '/echo/work/a');
+    assert.equal((await runs.boxFor(member))?.id, box);
+    assert.equal((await runs.entry(member)).sessionId, sessionId);
+    assert.equal(runs.harnessOf(member), runs.harnessOf(sessionId));
+  }
+  // A turn of a member's keeps the run's box from being idle.
+  const release = runs.occupy(child, {kind: 'turn', id: child});
+  assert.equal(runs.isOccupied(sessionId), true);
+  release();
+
+  await service.release(HOST, sessionId);
+  assert.equal(runs.runOf(child), undefined);
+  assert.equal(runs.runOf(grandchild), undefined);
+});
+
 test('only ids of the form the service mints name sessions', async t => {
   const {work} = await fixture(t);
   const service = await make(
