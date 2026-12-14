@@ -21,12 +21,23 @@ export async function removeTree(path: string): Promise<void> {
   }
 }
 
-/** Give the owner write and search permission on each folder under `path`. */
+/**
+ * Give the owner write and search permission on each folder under `path`. A
+ * folder gone meanwhile is nothing to do: the `rm` that failed removes folders
+ * side by side, and goes on removing the others after one fails.
+ */
 async function writable(path: string): Promise<void> {
-  const info = await lstat(path).catch(() => undefined);
-  if (info === undefined || !info.isDirectory()) return;
-  await chmod(path, info.mode | 0o700);
-  for (const name of await readdir(path)) {
+  let names: string[];
+  try {
+    const info = await lstat(path);
+    if (!info.isDirectory()) return;
+    await chmod(path, info.mode | 0o700);
+    names = await readdir(path);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
+    throw error;
+  }
+  for (const name of names) {
     await writable(join(path, name));
   }
 }

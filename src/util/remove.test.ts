@@ -16,3 +16,21 @@ test('a folder is removed with what it holds, folders its owner cannot write to 
   await assert.rejects(stat(join(root, 'call')), {code: 'ENOENT'});
   await removeTree(root);
 });
+
+test('a read-only folder beside many others is removed with them, as rm goes on removing those after it fails on it', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'remove-'));
+  const workspace = join(root, 'workspace');
+  for (let run = 1; run <= 3; run++) {
+    for (let task = 0; task < 20; task++) {
+      const folder = join(workspace, 'Design', 'runs', `${run}`, `${task}`);
+      await mkdir(join(folder, 'src'), {recursive: true});
+      await writeFile(join(folder, 'src', 'top.sv'), 'module top; endmodule');
+    }
+  }
+  await mkdir(join(workspace, 'intent'));
+  await writeFile(join(workspace, 'intent', 'brainstorm.md'), '# A FIFO');
+  await chmod(join(workspace, 'intent'), 0o555);
+  await removeTree(workspace);
+  await assert.rejects(stat(workspace), {code: 'ENOENT'});
+  await removeTree(root);
+});
