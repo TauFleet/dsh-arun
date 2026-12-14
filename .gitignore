@@ -1,0 +1,20 @@
+# Dependencies
+node_modules/
+
+# Build output (tsc -b, and the client bundle)
+/lib/
+*.tsbuildinfo
+
+# pnpm pack output
+*.tgz
+
+# Claude Code's local state
+.claude/*.lock
+.claude/settings.local.json
+
+# Editor backups
+*~
+
+# No lockfile until the fleet packages it depends on are published: pnpm
+# records only itself without them.
+/pnpm-lock.yaml

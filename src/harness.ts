@@ -1,0 +1,230 @@
+/**
+ * What a harness gives dsh-arun, and what dsh-arun gives back
+ * (docs/dsh-arun/index.md#harnesses): a harness is a fleet service whose agents
+ * run as dsh sessions in boxes of fleet's gateway, an arun backend. It says how
+ * a call of one of its agents is admitted into a run's plan, kept in the run's
+ * folder; how a run's box is furnished from the plan, the same each time it is
+ * set up; and, if it has one, a step before the prompt. dsh-arun keeps the
+ * runs, their boxes and their sessions, and serves the harness's service, each
+ * call as its caller's.
+ * @module @sleepymug/dsh-arun/harness
+ */
+
+import type {Client, ConnectRouter, HandlerContext} from '@connectrpc/connect';
+import type {Agent, CallFile} from '@sleepymug/arun';
+import type {Backend} from '@sleepymug/arun/rpc';
+import type {ServiceDefinition} from '@sleepymug/fleet';
+import type {Box} from '@sleepymug/fleet-protocol/box';
+
+/** A box's API, `fleet.box.v1.Box`, as a Connect client. */
+export type BoxApi = Client<typeof Box>;
+
+/**
+ * Who calls, as fleet's gateway says it, never as the request does: a client
+ * of the gateway, as its user; a run of this dsh's, of any harness, from its
+ * box; or any other box, as one of another backend's runs.
+ */
+export type Caller =
+  | {readonly kind: 'client'; readonly user: string}
+  | {readonly kind: 'run'; readonly run: string}
+  | {readonly kind: 'box'; readonly box: string; readonly owner: string};
+
+/** What a submit says of its run, as arun's `Runs.Submit` begins. */
+export interface Start {
+  /** The agent the run is of, which names it. */
+  readonly agent: string;
+  /** The caller's folder, absolute, for a client of the gateway. */
+  readonly project?: string;
+}
+
+/** A run's own folder, in the dsh home, where its harness keeps its files. */
+export interface RunFolder {
+  /** The folder, which is removed as the run is forgotten. */
+  readonly dir: string;
+  /** A new folder's path in it, made by whoever uses it, and removed after. */
+  scratch(): string;
+}
+
+/**
+ * A file of a run's call, as the call has it, checked against its agent, with
+ * where the run's box has it, and what the agent's description says it is.
+ */
+export type PlacedFile = CallFile & {
+  readonly place: string;
+  readonly description?: string;
+};
+
+/** What a run's box is made with, beside dsh-arun's own labels and services. */
+export interface BoxAsk {
+  /** An admitted image, by its name; the gateway's `default` without it. */
+  readonly image?: string;
+  /** The environment of every process in the box. */
+  readonly env?: Readonly<Record<string, string>>;
+  /** Labels of the harness's own, under dsh-arun's, which win. */
+  readonly labels?: Readonly<Record<string, string>>;
+}
+
+/** What dsh-arun keeps of a run's plan, and does with it. */
+export interface RunPlan {
+  /** The agent's working directory in the box. */
+  readonly cwd: string;
+  /** Each file of the call, by name: what its run gives back is got from it. */
+  readonly files: Readonly<Record<string, PlacedFile>>;
+  /** The session's first message. */
+  readonly prompt: string;
+  /** Whether the harness's `init` runs before the prompt. */
+  readonly init: boolean;
+  readonly box: BoxAsk;
+}
+
+/** A call admitted: the run's plan, and the harness's own part of it. */
+export interface Admission<H> {
+  readonly run: RunPlan;
+  /** Kept with the run, as JSON, which only the harness reads. */
+  readonly harness: H;
+}
+
+/**
+ * Admit a run's call into its plan, keeping what the harness needs in the
+ * run's folder; no box is made yet. A `ConnectError` fails the submit as it is;
+ * any other, as `invalid_argument`.
+ */
+export type Admit<H> = (
+  folder: RunFolder,
+  signal: AbortSignal,
+) => Promise<Admission<H>>;
+
+/** A run, as a harness's hooks are given it. */
+export interface PlannedRun<H> extends RunPlan {
+  /** Its id, its dsh session's. */
+  readonly id: string;
+  /** The harness's service, whose run it is. */
+  readonly service: string;
+  readonly agent: string;
+  readonly caller: Caller;
+  /** The dsh workspace's folder the session is in. */
+  readonly project: string;
+  readonly folder: RunFolder;
+  readonly harness: H;
+}
+
+/** A run's box, started, as a hook uses it. */
+export interface RunBox {
+  /** Its id, the gateway's. */
+  readonly id: string;
+  readonly api: BoxApi;
+}
+
+/** A run's box, started, as it is furnished. */
+export interface FurnishBox extends RunBox {
+  /** Unpack a tar archive into a folder of the box's. */
+  put(archive: AsyncIterable<Uint8Array>, to: string): Promise<void>;
+}
+
+/**
+ * What a run's init decided: the run is done without the agent, which gave
+ * `text`; or the session is given `prompt`.
+ */
+export type InitStep =
+  | {readonly next: 'done'; readonly text: string}
+  | {readonly next: 'prompt'; readonly prompt: string};
+
+/** The model a run's session starts on. */
+export interface StartModel {
+  /** A provider of dsh's and its id of a model; dsh's default without it. */
+  readonly route?: {readonly provider: string; readonly model: string};
+  /** The reasoning effort, as the route's provider names it. */
+  readonly reasoningEffort?: string;
+}
+
+/** A harness's runs, as one caller reaches them: arun's `Backend`, and more. */
+export interface HarnessBackend<H = unknown> extends Backend {
+  readonly caller: Caller;
+  /**
+   * Start a run whose call `admit` admits, as an RPC of the harness's own
+   * brings it: the same run's life as `submit`'s; gives its id.
+   */
+  start(start: Start, admit: Admit<H>, signal: AbortSignal): Promise<string>;
+}
+
+/**
+ * The fleet service a harness is served as, whose routes are given its runs as
+ * each call's caller reaches them.
+ */
+export interface HarnessService<H = unknown> extends Omit<
+  ServiceDefinition,
+  'routes'
+> {
+  routes(
+    backendOf: (context: HandlerContext) => HarnessBackend<H>,
+  ): (router: ConnectRouter) => void;
+}
+
+/** What a harness gives dsh-arun. */
+export interface Harness<H = unknown> {
+  /**
+   * Its fleet service, whose name the gateway's `arun` gives its runs' ids
+   * with, `<name>/<id>`.
+   */
+  readonly service: HarnessService<H>;
+  /**
+   * The services a run's box is made with, by name, beside every plain one and
+   * the gateway's `arun`.
+   */
+  readonly boxServices?: readonly string[];
+  /** The dsh agent preset its runs' sessions are made with. */
+  readonly preset: string;
+  /** What the model is told once its box was set up again. */
+  readonly resetNotice: string;
+  /** The model a run's session starts on now; dsh's default without it. */
+  startModel?(): StartModel;
+  /** Its agents, described, as `caller` sees them. */
+  agents(caller: Caller, signal: AbortSignal): Promise<readonly Agent[]>;
+  /** Its agent `name`, described; `not_found` for none. */
+  describe(name: string, caller: Caller, signal: AbortSignal): Promise<Agent>;
+  /** Admit a call of its agent `start.agent`, as `Runs.Submit` brings it. */
+  admit(
+    call: AsyncIterable<Uint8Array>,
+    start: Start,
+    folder: RunFolder,
+    signal: AbortSignal,
+  ): Promise<Admission<H>>;
+  /**
+   * Lay a started box out for a run from its plan: as the run begins, and each
+   * time its box is set up again, the same.
+   */
+  furnish(
+    run: PlannedRun<H>,
+    box: FurnishBox,
+    signal: AbortSignal,
+  ): Promise<void>;
+  /**
+   * For a run whose plan has `init`, before its prompt, in its box, which it
+   * occupies; the signal ends it, as the run is released or dsh stops.
+   */
+  init?(
+    run: PlannedRun<H>,
+    box: RunBox,
+    signal: AbortSignal,
+  ): Promise<InitStep>;
+}
+
+/** A harness served, until it is closed. */
+export interface Served<H = unknown> {
+  /** The digest of its service's spec, the gateway's. */
+  readonly spec: string;
+  /** Its runs, as `caller` reaches them. */
+  backendFor(caller: Caller): HarnessBackend<H>;
+  /** Close its service, and let its runs be no harness's. */
+  close(): void;
+}
+
+/** `ctx.arunBackend`: what serves harnesses. */
+export interface ArunBackend {
+  /**
+   * Serve a harness: its service registered with the gateway, its runs run
+   * here. Settles once the service is registered; refused as the gateway
+   * refuses it, as `NAME_TAKEN`.
+   */
+  serve<H>(harness: Harness<H>): Promise<Served<H>>;
+}

@@ -1,0 +1,137 @@
+# dsh-arun/preset
+
+What makes a dsh session a run's: the plugins a harness's agent preset mounts,
+beside its persona and its own, and the box world (docs/dsh-arun/world.md), for
+its tools to work in the run's box. dsh-arun declares no preset of its own: a
+harness's bundle declares its preset, which dsh-arun makes its runs' sessions
+with, and includes these by their modules, as dsh-tau's `tau` preset does
+(https://github.com/TauFleet/dsh-tau/blob/dev/packages/dsh-tau/cordis.patch.yml).
+dsh mounts a preset's rows once, in the preset's scope, which each of its
+sessions' agents has as its parent, so what they register reaches only that
+preset's sessions; and a patch can insert nothing into a preset's plugins, so
+each is a row of the harness's own preset.
+
+## Provides
+
+| Module | Row, as a preset names it | What it does |
+|---|---|---|
+| `@sleepymug/dsh-arun/preset/prompt` | `box-prompt` | The system prompt in a box (below). Its config, `after`, names the section the run's own follows, `box:where` by default. |
+| `@sleepymug/dsh-arun/preset/reset` | `box-reset` | The box ready before each step, and the model told once it was set up again (below). |
+| `@sleepymug/dsh-arun/preset/model` | `start-model` | The session's start on its harness's model (below). |
+| `@sleepymug/dsh-arun/preset/tool-fs` | `tool-fs` | dsh's tool-fs, read/write/edit and read_image, as a `box` group mounts it (below). |
+| `@sleepymug/dsh-arun/world/box-fs`, `@sleepymug/dsh-arun/world/box-subprocess` | `box-fs`, `box-subprocess` | The box world's file system and subprocess runtime, in a group that isolates `fs`, `subprocess` and `shell` (docs/dsh-arun/world.md). |
+
+A preset's box, as a harness's patch has it:
+
+```yaml
+- id: box
+  name: cordis:group
+  group: true
+  isolate: { fs: true, subprocess: true, shell: true }
+  config:
+    - id: box-fs
+      name: '@sleepymug/dsh-arun/world/box-fs'
+    - id: box-subprocess
+      name: '@sleepymug/dsh-arun/world/box-subprocess'
+    - id: bash-local
+      name: '@deepseek-ai/dsh-bash-local'
+    - id: tool-bash
+      name: '@deepseek-ai/dsh-tool-bash'
+    - id: tool-fs
+      name: '@sleepymug/dsh-arun/preset/tool-fs'
+```
+
+## Design
+
+- **The system prompt** of a run's session is dsh's, shaped by `box-prompt`.
+  After the persona, a section, `box:where`, says where the model works: its
+  box, as root, with the network, and Node.js and bash, which every image of
+  fleet's has, and nothing of what an image has beside; how its run ends: no
+  one answers the model, its last message is the run's text, and its caller
+  gets that and its `out` and `replace` files, and nothing else it writes in
+  the box; and that the box README, `/fleet/README.md`, says what the box runs
+  and has beside, what services it has, their commands, and how to use them.
+  From the session's registry entry, after the section `after` names, a
+  section, `box:run`, says the agent's working directory, and lists the run's
+  files, each with what to do with it, to read, to leave or to change, its
+  kind, its place and what the agent's description says it is, and says that
+  the run fails unless each `out` and `replace` path holds what its line says
+  when the model stops, and, for a directory one, that a directory replaces
+  the caller's whole. The descriptions are not interpolated, as dsh's prompt
+  variables would be. The harness's own sections go between them, as its
+  preset orders them.
+- **What is the host's is left out.** The assembly (the
+  `system-prompt/assemble` waterfall) leaves out by name dsh's sections about
+  the host, which are false in a box: the harness's identity
+  (`harness:identity`), which the persona says in its place, its checkout
+  (`harness:source`), the web GUI at its URL (`app:web-surface`), the web UI's
+  file cards and links (`ui:deliverable-file-references`), and `@` mentions as
+  host paths (`context:file-reference`). dsh's sections have no flag that says
+  they are the host's, so their names are the only handle, and a section dsh
+  adds or renames later reaches a run's session until it is named here. The
+  preset suppresses dsh's runtime context, the facts dsh sends the model before
+  each step, all of them the host's; suppressed, dsh still sends the contexts
+  it requires, of which a run's session has the working directory's
+  (`working-directory:current`) alone, so the preset registers its own of that
+  name, empty, which shadows dsh's for the preset's sessions. It says once, in
+  `tool:write`'s place, what write's and edit's sections each say, that a file
+  is read before it is changed. It gives bash a description of its own, in
+  place of dsh's, whose file sandbox, `$DSH_*` variables and spill files are
+  the host's: a fresh shell in the agent's working directory, a command that
+  runs until it ends, unless given `timeoutMs`, and long output written to a
+  file.
+- **Its tools are its preset's.** Each tool registered at the top, for every
+  session, as by another bundle, works on the host, so `box-prompt` hides each
+  from the preset's agents (`ctx.tools.restrict`, in the preset's scope), as
+  each is registered, since dsh mounts the preset as it starts, maybe before
+  another plugin registers its tool, and has no way for a preset to have only
+  its own; a harness's preset presents the tools as they are, so a program the
+  model writes runs in the box, not on the host.
+- **The box is ready before each step** (`box-reset`). Before each step of a
+  run's session that sends messages, the plugin has the box ready, through
+  `boxFor`, so a failure to set it up fails the step rather than a tool call.
+  A session that is not a run's, as one a person gives the preset in the web
+  UI, has no box, so each step fails, saying the preset is for runs, before
+  the model is asked anything. When the box was set up again since the agent
+  was last told (docs/dsh-arun/runs.md), its harness's `resetNotice` goes
+  before the step's messages: a user message with a source of its own,
+  `arun-box`, which the session's log keeps, and which a projection of the
+  log, `arunBox`, folds into the setup it told of.
+- **A run's session starts on its harness's model** (`start-model`), as every
+  other session starts on dsh's default, and a person switches it in its chat
+  box as any session's. dsh's session controller gives a request a session's
+  own model: the one picked in its chat box, then its last request's, which its
+  log keeps, then dsh's default, through two waterfalls,
+  `system-prompt/assemble` and `agent/request`, with listeners it registers in
+  the agent's scope before dsh mounts the preset. The preset's listeners are
+  prepended, so they wrap the controller's, and take the default's place
+  alone: before the session's first request, with no model picked. That
+  request goes to the harness's `startModel()` route, with its effort, or with
+  none, the route's own; or, without a route, to dsh's default, with the
+  effort, if one is given; and the prompt names its model, as the persona's
+  `{{model}}`. Every later request is the controller's.
+- **tool-fs in a box** (`preset/tool-fs.ts`). dsh's tool-fs registers
+  read_image in a nested `ctx.inject(['attachments'], …)`, whose fiber reads
+  `ctx.fs` without injecting it; cordis 4.0.5 looks it up comparing the
+  isolation key of each fiber it passes with the root context's, not the
+  caller's, so under the group's isolated `fs` it stops at the group and
+  read_image fails. The wrapper is tool-fs, but each nested inject also
+  requires tool-fs's own services, which its fiber then holds itself. It is to
+  be dropped once cordis looks up with the caller's key.
+
+## Not yet
+
+- A harness's preset is in the web UI's list of presets, since dsh has no
+  hidden preset; a session given it fails each step.
+- The web UI shows the host for a run's session: its sidebar's files and
+  terminal are its project folder's (docs/dsh-arun/world.md).
+
+## Built on
+
+- dsh's `agent/pre-step` and `agent/request` (`@deepseek-ai/dsh-agent`),
+  `system-prompt/assemble` (`@deepseek-ai/dsh-system-prompt`),
+  `@deepseek-ai/dsh-llm`'s `createUserMessage`, and
+  `@deepseek-ai/dsh-session-projection`, for the notice and the model a session
+  starts on; `@deepseek-ai/dsh-tools` for hiding the host's tools; and
+  `@deepseek-ai/dsh-tool-fs`.
+- `ctx.arunRuns` (docs/dsh-arun/runs.md).
