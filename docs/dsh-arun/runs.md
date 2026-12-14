@@ -101,17 +101,21 @@ alike:
   the agent did in the box is gone. A run whose harness is not served now
   cannot have its box set up again.
 - **What a run gives back**, once its last turn completed, is got back from
-  its box, on the host (`result.ts`): for each `out` and `replace` file, only
-  what is at its place, `Box.Stat`, then `Box.Get`, into a scratch folder of
-  the run's, at the same path there. arun's `checkOutputs` checks it against
-  the run's files, and `packResult` packs it into the run's folder, a symlink
-  packed as a symlink, never followed; then the runs read it again,
-  `decodeResult`, which checks each output's content as it comes, and checks
-  its report against the run's files, `checkReport`: an output for each `out`
-  and `replace` file, of its kind, and the agent's own text. One that does not
+  its box, on the host (`result.ts`), into a scratch folder of the run's: by
+  its harness's `collect`, which says where each output is there, or else
+  `fetchOutputs` of `@sleepymug/dsh-arun/files`: for each `out` and `replace`
+  file, only what is at its place, `Box.Stat`, then `Box.Get`, at the same
+  path there. arun's `checkOutputs` checks the outputs against the run's
+  files, and `packResult` packs them into the run's folder, a symlink packed as
+  a symlink, never followed; then the runs read it again, `decodeResult`,
+  which checks each output's content as it comes, and checks its report
+  against the run's files, `checkReport`: an output for each `out` and
+  `replace` file, of its kind, and the agent's own text. One that does not
   fit, or that the box cannot give, fails the run, its failure naming the
-  box's paths, not the scratch folder's. A run that failed gives nothing back,
-  and nothing is got from its box: its result holds how it ended alone.
+  box's paths, not the scratch folder's, whatever got it back: a harness says
+  what its run gives back, and dsh-arun that it is what arun takes. A run that
+  failed gives nothing back, and nothing is got from its box: its result holds
+  how it ended alone.
 - **dsh-arun stops an idle box**, since fleet's gateway starts and stops
   none of its own accord. A run's box runs while anything occupies it: its
   agent while it runs (the backend follows `agent/status` and

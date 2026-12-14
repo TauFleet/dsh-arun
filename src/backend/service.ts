@@ -608,7 +608,7 @@ export class RunService {
       ) {
         return;
       }
-      result = await this.runs.pack(sessionId, result);
+      result = await this.runs.pack(sessionId, result, this.closing.signal);
       await this.runs.ended(sessionId, result);
       this.log(
         `${sessionId} ended${result.ok ? '' : `, failing: ${String(result.failure)}`}`,

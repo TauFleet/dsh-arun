@@ -18,57 +18,35 @@ each is a row of the harness's own preset.
 | `@sleepymug/dsh-arun/preset/prompt` | `box-prompt` | The system prompt in a box (below). Its config, `after`, names the section the run's own follows, `box:where` by default. |
 | `@sleepymug/dsh-arun/preset/reset` | `box-reset` | The box ready before each step, and the model told once it was set up again (below). |
 | `@sleepymug/dsh-arun/preset/model` | `start-model` | The session's start on its harness's model (below). |
+| `@sleepymug/dsh-arun/preset/box` | `box` | The box a preset's agents work in, one row (below). |
 | `@sleepymug/dsh-arun/preset/tool-bash` | `tool-bash` | dsh's tool-bash, its `bash` described as it is in a box (below), as a `box` group mounts it; its config is tool-bash's. |
 | `@sleepymug/dsh-arun/world/box-fs`, `@sleepymug/dsh-arun/world/box-subprocess` | `box-fs`, `box-subprocess` | The box world's file system and subprocess runtime, in a group that isolates `fs`, `subprocess` and `shell` (docs/dsh-arun/world.md). |
 
-A preset's box, as a harness's patch has it:
+A preset's box is one row, `@sleepymug/dsh-arun/preset/box`, a group of
+dsh's loader, which mounts the box's rows itself, in the preset's tree, as the
+rows a preset declares are: the box world's file system and subprocess runtime,
+in a group that isolates `fs`, `subprocess` and `shell`, so that only the tools
+in it work in the box; dsh's `bash-local`, its commands running until they
+end, unless the model gives a timeout, which kills them; bash, as it is in a
+box (`tool-bash`, below); and dsh's file tools. Its config adds, each if
+asked, what a harness's agents use beside:
 
 ```yaml
 - id: box
-  name: cordis:group
-  group: true
-  isolate: { fs: true, subprocess: true, shell: true }
+  name: '@sleepymug/dsh-arun/preset/box'
   config:
-    - id: box-fs
-      name: '@sleepymug/dsh-arun/world/box-fs'
-    - id: box-subprocess
-      name: '@sleepymug/dsh-arun/world/box-subprocess'
-    - id: bash-local
-      name: '@deepseek-ai/dsh-bash-local'
-    - id: tool-bash
-      name: '@sleepymug/dsh-arun/preset/tool-bash'
-    - id: tool-fs
-      name: '@deepseek-ai/dsh-tool-fs'
+    background: true     # bash's background jobs, and job_output, job_list and job_kill
+    subagents: true      # subagent, on dsh's spawn provider, and send_message, interrupt_agent and wait_agent
+    skills: [/opt/skills]  # skills read from these folders of the box, unwatched, and skill
+    plugins:             # the harness's own rows, which work in the box too
+      - id: my-tool
+        name: '@me/my-harness/preset/my-tool'
 ```
 
-A preset whose agents start subagents, and run commands in the background,
-adds dsh's own tools for them to its box, which dsh's base bundle has at the
-top too, where they are the host's: a subagent is a session of the same
-preset, a member of the run (docs/dsh-arun/runs.md), which works in the run's
-box; a background job is a process of the box's, its tool's; and the run ends
-once its agent and every subagent it started are done
-(docs/dsh-arun/backend.md):
-
-```yaml
-    - id: tool-bash
-      name: '@sleepymug/dsh-arun/preset/tool-bash'
-      config:
-        enableRunInBackground: true
-        promoteOnTimeout: false
-    - id: tool-jobs
-      name: '@deepseek-ai/dsh-tool-jobs'
-    - id: tool-subagent
-      name: '@deepseek-ai/dsh-tool-subagent'
-      config:
-        provider: spawn
-        toolName: subagent
-    - id: tool-subagent-control
-      name: '@deepseek-ai/dsh-tool-subagent-control'
-```
-
-`tool-jobs` gives `job_output`, `job_list` and `job_kill`; `tool-subagent`,
-`subagent`, on dsh's `spawn` provider, a child with a context of its own; and
-`tool-subagent-control`, `send_message`, `interrupt_agent` and `wait_agent`.
+A subagent is a session of the same preset, a member of the run
+(docs/dsh-arun/runs.md), which works in the run's box; a background job is a
+process of the box's, its tool's; and the run ends once its agent and every
+subagent it started are done (docs/dsh-arun/backend.md).
 
 ## Design
 

@@ -25,6 +25,7 @@ import {
 import {readContents} from '@sleepymug/arun/transfer';
 import {encodeCall, unpackResult} from '@sleepymug/arun/wire-tar';
 import {Code, ConnectError} from '@connectrpc/connect';
+import {Agents, descriptors, Runs} from '@sleepymug/arun/rpc';
 import {Fleet} from '@sleepymug/fleet';
 import {
   DockerDriver,
@@ -36,6 +37,7 @@ import {
   type User,
 } from '@sleepymug/fleet-gateway/gateway';
 import {DEFAULT_IMAGE} from '@sleepymug/fleet-protocol/layout';
+import {fetchOutputs} from '../files.ts';
 import type {Admit, Caller, Harness, RunBox} from '../harness.ts';
 import {systemPlatform} from '../platform.ts';
 import {
@@ -1568,7 +1570,11 @@ test(
         0,
       );
       assert.deepEqual(
-        await service.runs.pack(sessionId, {ok: true, text: 'Done.'}),
+        await service.runs.pack(
+          sessionId,
+          {ok: true, text: 'Done.'},
+          new AbortController().signal,
+        ),
         {ok: true, text: 'Done.'},
       );
       assert.deepEqual(
@@ -1610,3 +1616,55 @@ test(
     );
   },
 );
+
+test("a harness that collects what its runs give back has its run's result be what it collects, in place of what is at each file's place", async t => {
+  const {work, call} = await fixture(t);
+  const sessions = new FakeSessions();
+  const harness: EchoHarness = {
+    ...echoHarness(),
+    collect: (run, box, into) =>
+      fetchOutputs(box, run.files, into, {
+        leave: (file, path) => file === 'site' && path === 'milk.md',
+      }),
+  };
+  const service = await make(
+    work,
+    () => {},
+    sessions,
+    new FakeFleet(work, LEFT),
+    harness,
+  );
+  const {sessionId} = await startIn(service, HOST, call, work);
+  sessions.end(sessionId, completed('Done.'));
+  assert.deepEqual(await finish(service, HOST, sessionId), completed('Done.'));
+  assert.deepEqual(await readdir(join(work, 'site')), ['index.md']);
+  assert.equal(
+    await readFile(join(work, 'out', 'report.md'), 'utf8'),
+    'Added milk.\n',
+  );
+});
+
+test("a harness without routes of its own is served as arun's Agents and Runs", async t => {
+  const {work} = await fixture(t);
+  const service = await make(work, () => {}, new FakeSessions());
+  const {
+    routes: _routes,
+    schema: _schema,
+    services: _services,
+    ...plain
+  } = echoHarness().service;
+  const definition = service.backend.definition({
+    ...echoHarness(),
+    service: plain,
+  });
+  assert.deepEqual(
+    definition.services.map(service =>
+      typeof service === 'string' ? service : service.typeName,
+    ),
+    [Agents.typeName, Runs.typeName],
+  );
+  assert.deepEqual(
+    definition.schema.file.map(file => file.name),
+    descriptors().file.map(file => file.name),
+  );
+});

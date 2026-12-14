@@ -1,7 +1,7 @@
 {
   "name": "@sleepymug/dsh-arun",
   "description": "Agents run as dsh sessions in boxes of fleet's gateway, served as arun backends: the runs, their boxes and their lifecycle, the box world a harness's agent preset includes, the runs' backend, which serves each harness's fleet service, the route `fleet` of dsh's LLM layer over the gateway's models, and the box terminal; the generic layer a harness, such as dsh-tau, is built on",
-  "version": "0.0.2",
+  "version": "0.0.3",
   "type": "module",
   "exports": {
     ".": {
@@ -15,6 +15,10 @@
     "./harness": {
       "types": "./lib/harness.d.ts",
       "default": "./lib/harness.js"
+    },
+    "./files": {
+      "types": "./lib/files.d.ts",
+      "default": "./lib/files.js"
     },
     "./services": {
       "types": "./lib/services.d.ts",
@@ -76,6 +80,10 @@
       "types": "./lib/preset/tool-bash.d.ts",
       "default": "./lib/preset/tool-bash.js"
     },
+    "./preset/box": {
+      "types": "./lib/preset/box.d.ts",
+      "default": "./lib/preset/box.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [
@@ -127,6 +135,7 @@
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "4.1.0",
+    "@deepseek-ai/cordis-plugin-loader": "1.1.0",
     "@deepseek-ai/dsh-agent": "0.2.2-rc.5",
     "@deepseek-ai/dsh-api-session-controller": "0.2.2-rc.5",
     "@deepseek-ai/dsh-attachment": "0.2.2-rc.5",
@@ -150,6 +159,7 @@
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "4.1.0",
+    "@deepseek-ai/cordis-plugin-loader": "1.1.0",
     "@deepseek-ai/dsh-agent": "0.2.2-rc.5",
     "@deepseek-ai/dsh-api-session-controller": "0.2.2-rc.5",
     "@deepseek-ai/dsh-attachment": "0.2.2-rc.5",

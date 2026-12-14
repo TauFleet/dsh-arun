@@ -33,7 +33,7 @@ while another serves the name. A harness gives:
 
 | Field | What it is |
 |---|---|
-| `service` | Its fleet service: fleet's `ServiceDefinition` (https://github.com/TauFleet/fleet/blob/dev/docs/fleet/index.md), but its `routes`, which it makes of the backend dsh-arun gives for each call, `routes(backendOf)`: at least arun's `Agents` and `Runs`, so that it is an arun backend, which the gateway's `arun` knows by the service's name, and its runs' ids as `<name>/<id>`; arun's own `routes` serve those, and a harness may serve more of its own. |
+| `service` | Its fleet service: fleet's `ServiceDefinition` (https://github.com/TauFleet/fleet/blob/dev/docs/fleet/index.md), its name and description, an arun backend, which the gateway's `arun` knows by the service's name, and its runs' ids as `<name>/<id>`. Its routes serve arun's `Agents` and `Runs`, with arun's schema, unless it has `routes` of its own, which it makes of the backend dsh-arun gives for each call, `routes(backendOf)`, with its `schema` and `services`, as dsh-tau does for its own RPCs beside arun's. |
 | `boxServices` | The services, by name, a run's box is made with beside every plain service registered, those that are no arun backend, and the gateway's `arun`, as its own service, whose package puts its command in the box. |
 | `preset` | The dsh agent preset of its runs' sessions, which its bundle declares (docs/dsh-arun/preset.md). |
 | `resetNotice` | What a run's model is told once its box was set up again. |
@@ -41,6 +41,7 @@ while another serves the name. A harness gives:
 | `agents(caller)`, `describe(name, caller)` | Its agents, as arun describes an agent, `describe` refusing a name it has not as `not_found`. |
 | `admit(call, start, folder)` | A call of its agent by name, as arun's `Runs.Submit` brings it, admitted into the run's plan, before any box is made: the agent's working directory in the box, each file of the call with its place there and what the agent's description says it is, the session's first message, whether `init` runs first, and what the box is made with, its image, its environment and labels of the harness's own; and the harness's own part, JSON, which dsh-arun keeps with the run and gives back. It keeps what it needs of the run in the run's folder. Its `ConnectError` fails the submit as it is; any other, as `invalid_argument`. |
 | `furnish(run, box)` | Lay the started box out for the run from its plan, the same each time: as the run begins, and each time its box is set up again, after it was gone. |
+| `collect(run, box, into)` | What a run that ended well gives back, got from its box into a folder of the host's: where each `out` and `replace` file's output is there. dsh-arun checks them, as arun asks, which fails the run if they do not fit, and packs the result. Without it, each output is what is at its file's place, as `fetchOutputs` gets it. |
 | `init(run, box)` | For a run whose plan says so, before the prompt, in its box, which it occupies: what comes next, the run done without its agent, its text given, or the session given a prompt. A run released meanwhile, or a dsh that stops, aborts its signal. |
 
 dsh-arun gives back, for each caller, as each call's context says it
@@ -49,6 +50,15 @@ harness's, its runs those of the harness's the caller reaches, and `start(start,
 admit)`, a run whose admission the harness makes itself, as an RPC of its own
 brings a call, which goes through the same run's life as `submit`'s. dsh-tau's
 `tau.v1.Taus.Submit`, a TAU by value, is one.
+
+`@sleepymug/dsh-arun/files` has what most harnesses do with a run's files:
+`admitFiles`, a call checked against its agent, as arun's backend helpers
+check it, its files laid out in the run's folder where the harness places each
+in the box, a place in another's too, and its args expanded with the places;
+and `fetchOutputs`, each output what is at its place in the box, less what the
+harness leaves out, and its symlinks repaired, if it asks: one to an absolute
+path in the output made relative, and one that leads to nothing in it left
+out, as tools leave some that arun refuses.
 
 A harness's preset's plugins reach a run's harness through
 `ctx.arunRuns.harnessOf(session)`, and its own part of the run's plan through
@@ -137,6 +147,7 @@ Beside each part's own modules:
 
 - `@sleepymug/dsh-arun/harness`, the harness's interface, and what dsh-arun
   gives back;
+- `@sleepymug/dsh-arun/files`, a run's files, the way in and the way out;
 - `@sleepymug/dsh-arun/services`, the services' declarations;
 - `@sleepymug/dsh-arun/paths`, `arunPaths(dshHome, plugin)`, the places in a
   dsh home, which fails, naming the plugin, for a home that is not an

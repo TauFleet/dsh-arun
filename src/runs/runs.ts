@@ -450,23 +450,37 @@ export class Runs implements RunBoxes, RunLifecycle {
 
   /**
    * Keep the result of a session's run, which ended as `outcome` says, in
-   * the session's folder: for a run that succeeded, what the agent left at
-   * the places of its `out` and `replace` files, got back from its box and
-   * checked against the run (./result.ts); a run that failed gives back
-   * nothing.
+   * the session's folder: for a run that succeeded, its outputs, which its
+   * harness's `collect` gets back from its box, or else what the agent left
+   * at the places of its `out` and `replace` files, checked against the run
+   * (./result.ts); a run that failed gives back nothing.
    * @returns how the run ended, as its result has it.
    */
-  async pack(sessionId: string, outcome: Outcome): Promise<Outcome> {
+  async pack(
+    sessionId: string,
+    outcome: Outcome,
+    signal: AbortSignal,
+  ): Promise<Outcome> {
     return await this.run(sessionId).box.exclusive(async running => {
-      const {files} = await this.registry.get(sessionId);
+      const entry = await this.registry.get(sessionId);
       const kept = this.registry.files(sessionId);
       await mkdir(kept.folder, {recursive: true, mode: 0o700});
+      const harness = this.harnesses.get(entry.service);
       return await packIn(
         running,
         outcome,
-        files,
+        entry.files,
         kept.result,
         this.folder(sessionId).scratch(),
+        harness?.collect === undefined
+          ? undefined
+          : (box, into) =>
+              (harness.collect as NonNullable<Harness['collect']>)(
+                this.plannedOf(entry),
+                box,
+                into,
+                signal,
+              ),
       );
     });
   }

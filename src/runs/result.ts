@@ -9,10 +9,8 @@
 
 import {mkdir} from 'node:fs/promises';
 import {createReadStream, createWriteStream} from 'node:fs';
-import {join, posix} from 'node:path';
 import {Readable} from 'node:stream';
 import {pipeline} from 'node:stream/promises';
-import {Code, ConnectError} from '@connectrpc/connect';
 import {
   checkOutputs,
   checkReport,
@@ -22,20 +20,23 @@ import {
   type Output,
 } from '@sleepymug/arun';
 import {decodeResult, packResult} from '@sleepymug/arun/wire-tar';
-import {unpackTree} from '@sleepymug/fleet-protocol/pack';
-import {FileType} from '@sleepymug/fleet-protocol/box';
 import {messageOf} from '../util/error.ts';
+import {fetchOutputs} from '../files.ts';
+import type {CollectBox, Outputs} from '../harness.ts';
 import type {FleetBoxPort} from './ports.ts';
 import {removeTree} from '../util/remove.ts';
 
 /**
  * Keep the result of a run, which ended as `outcome` says, in `file`: for a
- * run that succeeded, what the agent left at the place of each `out` and
- * `replace` file, got back from the box into `scratch`, checked as arun's
- * backend helpers check it, failing the run when it does not fit the run's
- * files, or the box cannot give it; a run that failed gives back nothing.
+ * run that succeeded, its outputs, which `gather` gets back from the box into
+ * `scratch`, by default what is at each `out` and `replace` file's place,
+ * checked as arun's backend helpers check them, failing the run when they do
+ * not fit the run's files, or the box cannot give them; a run that failed
+ * gives back nothing.
  * @param box - gives the run's box, asked for only when a run succeeded.
  * @param files - each file of the run, with where its box has it.
+ * @param gather - gets the outputs back from the box into a folder here,
+ *     giving where each is, by its file's name.
  * @returns how the run ended, as its result has it.
  */
 export async function packIn(
@@ -44,17 +45,16 @@ export async function packIn(
   files: {[name: string]: Envelope['files'][string] & {place: string}},
   file: string,
   scratch: string,
+  gather: (box: CollectBox, into: string) => Promise<Outputs> = (from, into) =>
+    fetchOutputs(from, files, into),
 ): Promise<Outcome> {
   let ended: Outcome = outcome.ok ? {ok: true, text: outcome.text} : outcome;
   try {
     if (ended.ok) {
       try {
         const running = await box();
-        const at: {[name: string]: string} = {};
-        for (const [name, {mode, place}] of Object.entries(files)) {
-          at[name] = join(scratch, place);
-          if (mode !== 'in') await fetch(running, place, scratch);
-        }
+        await mkdir(scratch, {recursive: true});
+        const at = await gather(collecting(running), scratch);
         await pipeline(
           Readable.from(collect(ended, files, at, scratch)),
           createWriteStream(file, {mode: 0o600}),
@@ -90,32 +90,6 @@ export async function packIn(
 }
 
 /**
- * Get what is at `place` in the box into `scratch`, at the same path there: a
- * folder's contents, a file under its own name, nothing if nothing is there.
- */
-async function fetch(
-  box: FleetBoxPort,
-  place: string,
-  scratch: string,
-): Promise<void> {
-  const info = (await box.api.stat({path: place})).info;
-  if (info === undefined) return;
-  const into =
-    info.type === FileType.DIRECTORY
-      ? join(scratch, place)
-      : join(scratch, posix.dirname(place));
-  await mkdir(into, {recursive: true});
-  try {
-    await unpackTree(box.get(place), into, {
-      what: `what the agent left at ${place}`,
-    });
-  } catch (error) {
-    if (error instanceof ConnectError && error.code === Code.NotFound) return;
-    throw error;
-  }
-}
-
-/**
  * The result's archive of a run that ended as `outcome` says, as arun's
  * backend helpers collect it: if it succeeded, what is at each `out` and
  * `replace` file's place, `at`, checked; if that does not fit, a run that
@@ -124,7 +98,7 @@ async function fetch(
 function collect(
   outcome: Outcome,
   files: Envelope['files'],
-  at: {[name: string]: string},
+  at: Outputs,
   scratch: string,
 ): AsyncIterable<Uint8Array> {
   let result = outcome;
@@ -147,6 +121,11 @@ function collect(
     }
   }
   return packResult({...result, outputs}, sources);
+}
+
+/** A run's box, as its outputs are got from it. */
+function collecting(box: FleetBoxPort): CollectBox {
+  return {id: box.id, api: box.api, get: from => box.get(from)};
 }
 
 /**

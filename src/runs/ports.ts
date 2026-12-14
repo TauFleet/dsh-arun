@@ -205,7 +205,11 @@ export interface RunLifecycle {
    * Keep the result of a session's run, which ended as `outcome` says, and give
    * back how it ended, as the result has it.
    */
-  pack(sessionId: string, outcome: Outcome): Promise<Outcome>;
+  pack(
+    sessionId: string,
+    outcome: Outcome,
+    signal: AbortSignal,
+  ): Promise<Outcome>;
   /** Record that a session's run ended, and how. */
   ended(sessionId: string, result: Outcome): Promise<void>;
   /** The result of a session's run that ended, as {@link pack} kept it. */

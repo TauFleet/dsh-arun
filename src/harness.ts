@@ -68,7 +68,10 @@ export interface BoxAsk {
 export interface RunPlan {
   /** The agent's working directory in the box. */
   readonly cwd: string;
-  /** Each file of the call, by name: what its run gives back is got from it. */
+  /**
+   * Each file of the call, by name, with where the box has it: what the run
+   * gives back is got from its place, unless the harness collects it itself.
+   */
   readonly files: Readonly<Record<string, PlacedFile>>;
   /** The session's first message. */
   readonly prompt: string;
@@ -121,6 +124,18 @@ export interface FurnishBox extends RunBox {
   put(archive: AsyncIterable<Uint8Array>, to: string): Promise<void>;
 }
 
+/** A run's box, started, as what its run gives back is got from it. */
+export interface CollectBox extends RunBox {
+  /** A folder's contents, or a file under its own name, as a tar archive. */
+  get(from: string): AsyncIterable<Uint8Array>;
+}
+
+/**
+ * Where each output of a run is on this host, by its file's name: what the
+ * run gives back of each `out` and `replace` file.
+ */
+export type Outputs = Readonly<Record<string, string>>;
+
 /**
  * What a run's init decided: the run is done without the agent, which gave
  * `text`; or the session is given `prompt`.
@@ -149,13 +164,17 @@ export interface HarnessBackend<H = unknown> extends Backend {
 
 /**
  * The fleet service a harness is served as, whose routes are given its runs as
- * each call's caller reaches them.
+ * each call's caller reaches them. Without routes of its own, it serves arun's
+ * `Agents` and `Runs`, as arun's `routes` does, and its schema and services
+ * are arun's.
  */
 export interface HarnessService<H = unknown> extends Omit<
   ServiceDefinition,
-  'routes'
+  'routes' | 'schema' | 'services'
 > {
-  routes(
+  readonly schema?: ServiceDefinition['schema'];
+  readonly services?: ServiceDefinition['services'];
+  routes?(
     backendOf: (context: HandlerContext) => HarnessBackend<H>,
   ): (router: ConnectRouter) => void;
 }
@@ -207,6 +226,21 @@ export interface Harness<H = unknown> {
     box: RunBox,
     signal: AbortSignal,
   ): Promise<InitStep>;
+  /**
+   * Get back what a run that ended well gives, from its box, which it
+   * occupies, into `into`, a folder of this host's that dsh-arun removes once
+   * it packed the result: where each output is, by its file's name. dsh-arun
+   * checks them, as arun asks of a run's outputs, which fails the run if they
+   * do not fit its files, and packs the result. Without it, each output is
+   * what is at its file's place, as `fetchOutputs` of
+   * `@sleepymug/dsh-arun/files` gets it.
+   */
+  collect?(
+    run: PlannedRun<H>,
+    box: CollectBox,
+    into: string,
+    signal: AbortSignal,
+  ): Promise<Outputs>;
 }
 
 /** A harness served, until it is closed. */
