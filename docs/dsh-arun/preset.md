@@ -147,17 +147,18 @@ once its agent and every subagent it started are done
   log, `arunBox`, folds into the setup it told of.
 - **A run's session starts on its harness's model** (`start-model`), as every
   other session starts on dsh's default, and a person switches it in its chat
-  box as any session's. dsh's session controller gives a request a session's
-  own model: the one picked in its chat box, then its last request's, which its
-  log keeps, then dsh's default, through two waterfalls,
-  `system-prompt/assemble` and `agent/request`, with listeners it registers in
-  the agent's scope before dsh mounts the preset. The preset's listeners are
-  prepended, so they wrap the controller's, and take the default's place
-  alone: before the session's first request, with no model picked. That
-  request goes to the harness's `startModel()` route, with its effort, or with
-  none, the route's own; or, without a route, to dsh's default, with the
-  effort, if one is given; and the prompt names its model, as the persona's
-  `{{model}}`. Every later request is the controller's.
+  box as any session's. dsh's agent gives each step its session's own model:
+  the one picked in its chat box, then its last request's, which its log
+  keeps, then dsh's default. The plugin takes the default's place alone: as
+  dsh creates a session's agent (`agent/created`), before its first request,
+  with no model picked, it chooses the harness's `startModel()` for it, with
+  `agent.model.select`, as a person picks a model: its route, with its effort,
+  or with none, the route's own; or, without a route, dsh's default, with the
+  effort, if one is given. The session's log keeps the choice, so its first
+  request goes to that model, and its prompt names it, as the persona's
+  `{{model}}`; dsh fixes a step's model before the step is prepared, so
+  nothing later in the step may change it. An agent made again, as on
+  resuming, after its first request, or with a model picked, keeps its own.
 
 ## Not yet
 
@@ -168,7 +169,8 @@ once its agent and every subagent it started are done
 
 ## Built on
 
-- dsh's `agent/pre-step` and `agent/request` (`@deepseek-ai/dsh-agent`),
+- dsh's `agent/pre-step`, `agent/created` and `agent.model`
+  (`@deepseek-ai/dsh-agent`),
   `system-prompt/assemble` (`@deepseek-ai/dsh-system-prompt`),
   `@deepseek-ai/dsh-llm`'s `createUserMessage`, and
   `@deepseek-ai/dsh-session-projection`, for the notice and the model a session
