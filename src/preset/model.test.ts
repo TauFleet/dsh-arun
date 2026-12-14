@@ -94,8 +94,10 @@ async function withModel(model: {current: StartModel}): Promise<Context> {
     ...controllerModel(agent),
   }));
   ctx.provide('sessionProjections', {
-    stateOf: (session: {picked?: LlmCallConfig}) => ({
-      pending: session.picked ?? null,
+    register: async () => ({
+      stateOf: (session: {picked?: LlmCallConfig}) => ({
+        pending: session.picked ?? null,
+      }),
     }),
   });
   ctx.provide('arunRuns', {

@@ -15,6 +15,7 @@
  */
 
 import type {Context} from '@deepseek-ai/cordis';
+import {modelSelectionProjectionDefinition} from '@deepseek-ai/dsh-agent';
 import type {Agent} from '@deepseek-ai/dsh-agent';
 import type {} from '@deepseek-ai/dsh-api-session-controller';
 import {ReasoningEffortId} from '@deepseek-ai/dsh-llm';
@@ -54,7 +55,14 @@ export function requestFor(
   };
 }
 
-export function apply(ctx: Context): void {
+export async function apply(ctx: Context): Promise<void> {
+  // dsh's own fold of the model picked, as a unit of the preset's, whose
+  // handle reads it: the registry's read by key is deprecated.
+  const {wire: _wire, ...fold} = modelSelectionProjectionDefinition;
+  const selection = await ctx.sessionProjections.register({
+    ...fold,
+    key: 'arunModelSelection',
+  });
   const runs: RunBoxes = ctx.arunRuns;
   /** The model a session's harness starts it on, if it is a run's. */
   const modelOf = (agent: Agent): StartModel =>
@@ -63,8 +71,7 @@ export function apply(ctx: Context): void {
   // model picked in the session.
   const starts = (agent: Agent): boolean =>
     agent.session.requestHeader() === undefined &&
-    (ctx.sessionProjections.stateOf(agent.session, 'modelSelection')?.pending ??
-      null) === null;
+    selection.stateOf(agent.session).pending === null;
   ctx.on(
     'system-prompt/assemble',
     async (_assembly, {agent}, next) => {

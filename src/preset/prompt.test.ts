@@ -2,12 +2,10 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {Context} from '@deepseek-ai/cordis';
 import {bindScopeParent, createScope} from '@deepseek-ai/dsh-scope';
+import {SkillRegistry, isModelInvocable} from '@deepseek-ai/dsh-skill';
 import {SystemPrompt} from '@deepseek-ai/dsh-system-prompt';
-import type {
-  AssembleContext,
-  PromptAssembly,
-} from '@deepseek-ai/dsh-system-prompt';
-import {ToolRuntime, defineContentToolFixture} from '@deepseek-ai/dsh-tools';
+import type {AssembleContext} from '@deepseek-ai/dsh-system-prompt';
+import {ToolRuntime, defineTool} from '@deepseek-ai/dsh-tools';
 import * as boxPrompt from './prompt.ts';
 import type {RunEntry} from '../runs/registry.ts';
 
@@ -184,47 +182,6 @@ test("a run's prompt lists its files, each with what to do with it, its kind, it
   );
 });
 
-test('in a box, bash says what it does there, in its working directory', () => {
-  const tool = (
-    name: string,
-    properties: Record<string, unknown> = {},
-  ): PromptAssembly['tools'][number] => ({
-    name,
-    description: `dsh's ${name}.`,
-    parameters: {type: 'object', properties},
-  });
-  const assembly: PromptAssembly = {
-    sections: [],
-    contexts: [],
-    variables: {},
-    tools: [
-      tool('bash', {
-        command: {type: 'string'},
-        timeoutMs: {
-          type: 'number',
-          description: 'The executor applies its configured default and cap.',
-        },
-      }),
-      tool('read'),
-    ],
-  };
-  const {tools} = boxPrompt.boxed(assembly, {cwd: '/run/work', files: {}});
-  assert.deepEqual(
-    tools.map(({name}) => name),
-    ['bash', 'read'],
-  );
-  assert.equal(tools[0]?.description, boxPrompt.bashText('/run/work'));
-  assert.match(String(tools[0]?.description), / in \/run\/work unless /u);
-  assert.deepEqual(tools[0]?.parameters, {
-    type: 'object',
-    properties: {
-      command: {type: 'string'},
-      timeoutMs: {type: 'number', description: boxPrompt.BASH_TIMEOUT},
-    },
-  });
-  assert.equal(tools[1]?.description, "dsh's read.");
-});
-
 test("the preset hides the host's tools, such as another bundle's, from each of its agents, and from no other, as each is registered", async () => {
   const ctx = new Context();
   await ctx.plugin(SystemPrompt, {});
@@ -234,11 +191,12 @@ test("the preset hides the host's tools, such as another bundle's, from each of 
     entry: async () => ({cwd: '/run/work', files: {}}),
   } as unknown as Context['arunRuns']);
   const tool = (name: string): Parameters<typeof ctx.tools.register>[0] =>
-    defineContentToolFixture({
+    defineTool({
       name,
       description: 'A tool.',
       parameters: {},
-      execute: async () => [],
+      output: {schema: {type: 'null'}, render: () => []},
+      execute: async () => null,
     });
   ctx.tools.register(tool('web_fetch'));
   const preset = {preset: 'box'};
@@ -266,4 +224,44 @@ test("the preset hides the host's tools, such as another bundle's, from each of 
       .sort(),
     ['host_tool', 'web_fetch'],
   );
+});
+
+test("the preset hides the host's skills from each of its agents, and from no other, and its own skills win", async () => {
+  const ctx = new Context();
+  await ctx.plugin(SystemPrompt, {});
+  await ctx.plugin(SkillRegistry, {});
+  ctx.provide('arunRuns', {
+    isRun: () => true,
+    entry: async () => ({cwd: '/run/work', files: {}}),
+  } as unknown as Context['arunRuns']);
+  const skill = (name: string, content: string) => ({
+    name,
+    description: `The ${name} skill.`,
+    source: 'bundled',
+    content,
+  });
+  ctx.skills.register(skill('office', "The host's office."));
+  ctx.skills.register(skill('greet', "The host's greet."));
+  const preset = {preset: 'box'};
+  const presetCtx = createScope(ctx, preset).ctx;
+  await presetCtx.plugin(boxPrompt, {});
+  await presetCtx.plugin({
+    inject: ['skills'],
+    apply: (inner: Context) => {
+      inner.skills.register(skill('greet', "The preset's greet."));
+    },
+  });
+  const agent = {agent: "a run's"};
+  bindScopeParent(agent, preset);
+  const invocable = async (scope: object): Promise<string[]> =>
+    (await ctx.skills.list({scope}))
+      .filter(isModelInvocable)
+      .map(({name}) => name)
+      .sort();
+  assert.deepEqual(await invocable(agent), ['greet']);
+  assert.equal(
+    (await ctx.skills.get('greet', {scope: agent}))?.content,
+    "The preset's greet.",
+  );
+  assert.deepEqual(await invocable({agent: 'another'}), ['greet', 'office']);
 });

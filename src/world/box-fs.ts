@@ -24,11 +24,14 @@ import {posix} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import type {Context} from '@deepseek-ai/cordis';
 import {FileSystem, FsError, FsTargetKey} from '@deepseek-ai/dsh-fs';
+import type {PatchHunk} from '@deepseek-ai/dsh-fs-patch';
 import type {
+  FsDeleteOutcome,
   FsDirEntry,
   FsEditOutcome,
   FsEditRequest,
   FsInfo,
+  FsMoveOutcome,
   FsPathInfo,
   FsTarget,
   FsVersion,
@@ -40,10 +43,13 @@ import type {Held, RunBoxes} from '../runs/ports.ts';
 import type {} from '../services.ts';
 import {messageOf} from '../util/error.ts';
 import {
+  deleteFileIn,
   editTextIn,
   fsError,
   listDirIn,
   lstatIn,
+  moveFileIn,
+  patchTextIn,
   readBytesIn,
   readRangeIn,
   readTextIn,
@@ -200,6 +206,50 @@ export class BoxFileSystem extends FileSystem {
     const box = this.boxOf(target);
     return await this.ask(box.session, api =>
       editTextIn(api, inward(box), edit, expected),
+    );
+  }
+
+  override async patchText(
+    target: FsTarget,
+    hunks: readonly PatchHunk[],
+    expected?: {version: FsVersion},
+  ): Promise<FsEditOutcome> {
+    const box = this.boxOf(target);
+    return await this.ask(box.session, api =>
+      patchTextIn(api, inward(box), hunks, expected),
+    );
+  }
+
+  override async deleteFile(
+    target: FsTarget,
+    expected?: {version: FsVersion},
+  ): Promise<FsDeleteOutcome> {
+    const box = this.boxOf(target);
+    return await this.ask(box.session, api =>
+      deleteFileIn(api, inward(box), expected),
+    );
+  }
+
+  /** Within one box: a box's files are moved by its own API. */
+  override async moveFile(
+    source: FsTarget,
+    destination: FsTarget,
+    options: {
+      hunks?: readonly PatchHunk[];
+      expectedSource?: {version: FsVersion};
+      expectedDestination?: FsWriteIntent;
+    },
+  ): Promise<FsMoveOutcome> {
+    const from = this.boxOf(source);
+    const to = this.boxOf(destination);
+    if (from.session !== to.session) {
+      throw new FsError(
+        `cannot move "${source.displayPath}" into another box`,
+        'FS_IO_ERROR',
+      );
+    }
+    return await this.ask(from.session, api =>
+      moveFileIn(api, inward(from), inward(to), options),
     );
   }
 

@@ -12,6 +12,7 @@
 import type {Context} from '@deepseek-ai/cordis';
 import type {} from '@deepseek-ai/dsh-agent';
 import type {SessionRequestId} from '@deepseek-ai/dsh-api-session-controller';
+import type {SessionWireEvent} from '@deepseek-ai/dsh-api-session-controller/types';
 import type {} from '@deepseek-ai/dsh-permission-presets';
 import type {SessionId} from '@deepseek-ai/dsh-session';
 import type {} from '@deepseek-ai/dsh-workspace';
@@ -41,6 +42,41 @@ export type DshSessionsDeps = Pick<
 /** Where what goes wrong with the sessions is said. */
 export interface DshSessionsOptions {
   log: (message: string) => void;
+}
+
+/** How many messages a page of a session's log is read with. */
+const PAGE_MESSAGES = 200;
+
+/**
+ * A session's whole log, as it is now: the session controller's `events`,
+ * whose pages hold every event between their messages, read back from its
+ * end, page by page, at the cut the first page reports, until none is left.
+ */
+async function logOf(
+  dsh: Pick<Context, 'sessionController'>,
+  sessionId: string,
+  signal: AbortSignal,
+): Promise<SessionWireEvent[]> {
+  const address = {kind: 'session', sessionId: sessionId as SessionId} as const;
+  let page = await dsh.sessionController.events(
+    {address, maxMessages: PAGE_MESSAGES},
+    signal,
+  );
+  const throughSeq = page.cursor;
+  const pages = [page.records];
+  while (page.hasMore && page.records.length > 0) {
+    page = await dsh.sessionController.events(
+      {
+        address,
+        throughSeq,
+        beforeSeq: page.records[0].event.seq,
+        maxMessages: PAGE_MESSAGES,
+      },
+      signal,
+    );
+    pages.unshift(page.records);
+  }
+  return pages.flat().map(record => record.event);
 }
 
 /** dsh's sessions, as the runs' service's {@link Sessions}. */
@@ -88,17 +124,10 @@ export function dshSessions(
       // done with it.
       const agent = dsh.agents.get(sessionId as SessionId);
       if (agent !== undefined) await abortable(agent.whenIdle(), signal);
-      const {events} = await dsh.sessionController.inspect(
-        sessionId as SessionId,
-        signal,
-      );
-      return resultOf(summarize(events));
+      return resultOf(summarize(await logOf(dsh, sessionId, signal)));
     },
     async history(sessionId, signal) {
-      return [
-        ...(await dsh.sessionController.inspect(sessionId as SessionId, signal))
-          .events,
-      ];
+      return logOf(dsh, sessionId, signal);
     },
     async archive(sessionId) {
       try {

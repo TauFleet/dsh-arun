@@ -84,8 +84,9 @@ another harness, is `not_found`, as one that is not there.
   left nothing. A run's operations run one after another, so its start, its
   end, its result and a release keep their order.
 - **A run ends** at the first time its agent is done with its prompt: the
-  backend waits for the agent's `whenIdle()`, then reads the session's log
-  with the session controller's `inspect` (`dsh/outcome.ts`). The run succeeded
+  backend waits for the agent's `whenIdle()`, then reads the session's whole
+  log with the session controller's `events`, page by page from its end
+  (`dsh/sessions.ts`, `dsh/outcome.ts`). The run succeeded
   if its last turn completed, and left what its files ask; its text is the
   last its agent wrote. Any other end is a failure, which says why. What a
   person does in the session later, in the web UI, is the session's, not the

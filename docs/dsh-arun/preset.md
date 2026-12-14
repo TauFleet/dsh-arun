@@ -18,7 +18,7 @@ each is a row of the harness's own preset.
 | `@sleepymug/dsh-arun/preset/prompt` | `box-prompt` | The system prompt in a box (below). Its config, `after`, names the section the run's own follows, `box:where` by default. |
 | `@sleepymug/dsh-arun/preset/reset` | `box-reset` | The box ready before each step, and the model told once it was set up again (below). |
 | `@sleepymug/dsh-arun/preset/model` | `start-model` | The session's start on its harness's model (below). |
-| `@sleepymug/dsh-arun/preset/tool-fs` | `tool-fs` | dsh's tool-fs, read/write/edit and read_image, as a `box` group mounts it (below). |
+| `@sleepymug/dsh-arun/preset/tool-bash` | `tool-bash` | dsh's tool-bash, its `bash` described as it is in a box (below), as a `box` group mounts it; its config is tool-bash's. |
 | `@sleepymug/dsh-arun/world/box-fs`, `@sleepymug/dsh-arun/world/box-subprocess` | `box-fs`, `box-subprocess` | The box world's file system and subprocess runtime, in a group that isolates `fs`, `subprocess` and `shell` (docs/dsh-arun/world.md). |
 
 A preset's box, as a harness's patch has it:
@@ -36,9 +36,9 @@ A preset's box, as a harness's patch has it:
     - id: bash-local
       name: '@deepseek-ai/dsh-bash-local'
     - id: tool-bash
-      name: '@deepseek-ai/dsh-tool-bash'
+      name: '@sleepymug/dsh-arun/preset/tool-bash'
     - id: tool-fs
-      name: '@sleepymug/dsh-arun/preset/tool-fs'
+      name: '@deepseek-ai/dsh-tool-fs'
 ```
 
 ## Design
@@ -75,11 +75,17 @@ A preset's box, as a harness's patch has it:
   (`working-directory:current`) alone, so the preset registers its own of that
   name, empty, which shadows dsh's for the preset's sessions. It says once, in
   `tool:write`'s place, what write's and edit's sections each say, that a file
-  is read before it is changed. It gives bash a description of its own, in
-  place of dsh's, whose file sandbox, `$DSH_*` variables and spill files are
-  the host's: a fresh shell in the agent's working directory, a command that
-  runs until it ends, unless given `timeoutMs`, and long output written to a
-  file.
+  is read before it is changed.
+- **bash in a box** (`tool-bash`). dsh's description of bash tells of its
+  file sandbox, its `$DSH_*` variables and its spill files, which are the
+  host's, and a tool's declaration is its provider's alone, which the prompt's
+  assembly does not carry, so the preset mounts dsh's tool-bash through this
+  plugin, which registers its `bash` with a description of its own: a fresh
+  shell in the agent's working directory, long output written to a file, and
+  a command that runs until it ends, unless given `timeoutMs`, which kills it,
+  or, with tool-bash's background jobs on, run as a job with
+  `run_in_background`, whose output `job_output` gives. tool-bash's config is
+  its own: `enableRunInBackground` and `promoteOnTimeout`, as dsh has them.
 - **Its tools are its preset's.** Each tool registered at the top, for every
   session, as by another bundle, works on the host, so `box-prompt` hides each
   from the preset's agents (`ctx.tools.restrict`, in the preset's scope), as
@@ -87,6 +93,14 @@ A preset's box, as a harness's patch has it:
   another plugin registers its tool, and has no way for a preset to have only
   its own; a harness's preset presents the tools as they are, so a program the
   model writes runs in the box, not on the host.
+- **Its skills are its preset's.** Each skill of the global layer of dsh's
+  skill registry, as dsh's bundled office skills, a bundle's, or the host
+  project's, is the host's, its files on the host. dsh's registry has no way
+  for a preset to have only its own, and the nearest layer's skill of a name
+  wins, so `box-prompt` registers a provider in the preset's layer,
+  `arun-host-skills`, which lists, for each skill of the host's, one of the
+  same name that no one may load, ranked last, so a skill the preset has of
+  its own, as from the box, wins over it.
 - **The box is ready before each step** (`box-reset`). Before each step of a
   run's session that sends messages, the plugin has the box ready, through
   `boxFor`, so a failure to set it up fails the step rather than a tool call.
@@ -110,14 +124,6 @@ A preset's box, as a harness's patch has it:
   none, the route's own; or, without a route, to dsh's default, with the
   effort, if one is given; and the prompt names its model, as the persona's
   `{{model}}`. Every later request is the controller's.
-- **tool-fs in a box** (`preset/tool-fs.ts`). dsh's tool-fs registers
-  read_image in a nested `ctx.inject(['attachments'], …)`, whose fiber reads
-  `ctx.fs` without injecting it; cordis 4.0.5 looks it up comparing the
-  isolation key of each fiber it passes with the root context's, not the
-  caller's, so under the group's isolated `fs` it stops at the group and
-  read_image fails. The wrapper is tool-fs, but each nested inject also
-  requires tool-fs's own services, which its fiber then holds itself. It is to
-  be dropped once cordis looks up with the caller's key.
 
 ## Not yet
 
@@ -132,6 +138,7 @@ A preset's box, as a harness's patch has it:
   `system-prompt/assemble` (`@deepseek-ai/dsh-system-prompt`),
   `@deepseek-ai/dsh-llm`'s `createUserMessage`, and
   `@deepseek-ai/dsh-session-projection`, for the notice and the model a session
-  starts on; `@deepseek-ai/dsh-tools` for hiding the host's tools; and
-  `@deepseek-ai/dsh-tool-fs`.
+  starts on; `@deepseek-ai/dsh-tools` and `@deepseek-ai/dsh-skill` for
+  hiding the host's tools and skills; and
+  `@deepseek-ai/dsh-tool-bash`.
 - `ctx.arunRuns` (docs/dsh-arun/runs.md).

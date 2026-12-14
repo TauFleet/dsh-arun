@@ -62,8 +62,8 @@ export const NOT_A_RUN: string =
   'This session is no run of an agent, which this agent preset is for: a run of one makes its session. ' +
   'Start a session with another preset.';
 
-export function apply(ctx: Context): void {
-  ctx.sessionProjections.register({
+export async function apply(ctx: Context): Promise<void> {
+  const notices = await ctx.sessionProjections.register({
     key: 'arunBox',
     stateVersion: 1,
     stateSchema,
@@ -94,8 +94,7 @@ export function apply(ctx: Context): void {
       const {resetAt} = await runs.entry(sessionId);
       if (
         resetAt === undefined ||
-        ctx.sessionProjections.stateOf(agent.session, 'arunBox')?.noticed ===
-          resetAt
+        notices.stateOf(agent.session).noticed === resetAt
       ) {
         return decision;
       }

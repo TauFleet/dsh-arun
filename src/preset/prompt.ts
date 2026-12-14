@@ -10,21 +10,21 @@
  *
  * It leaves out the sections dsh writes for a person at the host, which are
  * false in a box, and dsh's identity, which the preset's persona says in its
- * place, and all of dsh's runtime context, the host's; gives bash a
- * description of what it does in a box, in place of dsh's, which is the
- * host's; and says once what write and edit each say, that a file is read
- * first. It leaves out the host's tools, which a session may have from
- * another bundle, since they work on the host: a run's session has its
- * preset's tools alone, which work in its box.
+ * place, and all of dsh's runtime context, the host's; and says once what
+ * write and edit each say, that a file is read first. It leaves out the
+ * host's tools, which a session may have from another bundle, since they work
+ * on the host, and the host's skills, whose files are the host's: a run's
+ * session has its preset's tools and skills alone, which work in its box.
  * @module @sleepymug/dsh-arun/preset/prompt
  */
 
 import type {Context} from '@deepseek-ai/cordis';
 import type {} from '@deepseek-ai/dsh-agent';
+import type {SkillCandidate, SkillSummary} from '@deepseek-ai/dsh-skill';
 import {RUN_CODE_NAME} from '@deepseek-ai/dsh-tools';
 import type {
   AssembledSection,
-  PromptAssembly,
+  PromptPresentation,
 } from '@deepseek-ai/dsh-system-prompt';
 import {BOX_LAYOUT} from '@sleepymug/fleet-protocol/layout';
 import type {} from '../services.ts';
@@ -92,24 +92,6 @@ export const READ_FIRST: string =
   'since; prefer edit for targeted changes.';
 
 /**
- * What bash does in a box, in place of dsh's description, which is the host's,
- * for the agent's working directory `cwd`.
- */
-export function bashText(cwd: string): string {
-  return (
-    'Run a bash command (`bash -c`) in your container, and return its stdout and stderr. Each call runs in a fresh shell, ' +
-    `in ${cwd} unless you pass \`workdir\`, so a \`cd\` lasts for its call alone. A command runs until it ends, so do not run ` +
-    'one that waits for input or serves, or pass `timeoutMs`. Long output is truncated to its tail: write it to a file and read that ' +
-    'instead. Before any delete or move, verify that the resolved absolute target path is the intended one; never run it against a ' +
-    'computed path you have not checked. An unset variable expands to an empty string, so guard variables in such paths with `${VAR:?}`.'
-  );
-}
-
-/** What bash's `timeoutMs` does in a box. */
-export const BASH_TIMEOUT =
-  'Kill the command after this many milliseconds; without it, the command runs until it ends.';
-
-/**
  * The run's working directory, and its files, each with what to do with it,
  * its kind, its place and what it is.
  */
@@ -150,15 +132,35 @@ export function runText({cwd, files}: Pick<RunEntry, 'cwd' | 'files'>): string {
   ].join('\n');
 }
 
+/** The provider of the preset's skills that hide the host's, by its name. */
+export const HOST_SKILLS = 'arun-host-skills';
+
+/**
+ * The host's skills, as the preset's own hide them: one of the same name for
+ * each, which no one may load, last among the preset's, so that a skill the
+ * preset has of its own wins.
+ */
+export function hiding(host: readonly SkillSummary[]): SkillCandidate[] {
+  return host.map(({name, description}) => ({
+    name,
+    description,
+    source: 'runtime',
+    provider: HOST_SKILLS,
+    invocation: {modelInvocable: false, userInvocable: false},
+    rank: Number.MAX_SAFE_INTEGER,
+    locator: undefined,
+  }));
+}
+
 /**
  * The prompt of a session, as dsh assembled it, as it is in a box; for a run's
  * session, as its entry has the run, its own section after `after`.
  */
 export function boxed(
-  assembly: PromptAssembly,
+  assembly: PromptPresentation,
   entry: Pick<RunEntry, 'cwd' | 'files'> | undefined,
   after: string = WHERE_SECTION,
-): PromptAssembly {
+): PromptPresentation {
   const added: AssembledSection[] =
     entry === undefined
       ? []
@@ -184,37 +186,6 @@ export function boxed(
   return {
     ...assembly,
     sections: [...sections.slice(0, at), ...added, ...sections.slice(at)],
-    tools: assembly.tools.map(tool =>
-      tool.name === 'bash' && entry !== undefined
-        ? bash(tool, entry.cwd)
-        : tool,
-    ),
-  };
-}
-
-/** bash, described as it is in a box. */
-function bash(
-  tool: PromptAssembly['tools'][number],
-  cwd: string,
-): PromptAssembly['tools'][number] {
-  const properties = (tool.parameters.properties ?? {}) as Record<
-    string,
-    Record<string, unknown>
-  >;
-  const {timeoutMs} = properties;
-  return {
-    ...tool,
-    description: bashText(cwd),
-    parameters: {
-      ...tool.parameters,
-      properties:
-        timeoutMs === undefined
-          ? properties
-          : {
-              ...properties,
-              timeoutMs: {...timeoutMs, description: BASH_TIMEOUT},
-            },
-    },
   };
 }
 
@@ -266,5 +237,16 @@ export function apply(ctx: Context, config: Config): void {
     };
     inner.on('tools/change', hide);
     hide();
+  });
+  // The host's skills, the global layer's, hidden from the preset's agents by
+  // skills of the preset's layer of the same name, which the nearest layer's
+  // win: their files are the host's.
+  ctx.inject(['skills'], inner => {
+    inner.skills.registerProvider(() => ({
+      name: HOST_SKILLS,
+      list: async ({cwd, signal}) =>
+        hiding(await inner.skills.list({cwd, signal})),
+      get: async () => undefined,
+    }));
   });
 }

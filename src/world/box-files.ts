@@ -7,7 +7,9 @@
  * 8 KiB making it binary; a write replaces a file whole, through its
  * symlinks, keeping its permission bits, its guard checked as the box puts
  * the file in place, so a file changed since it was read is not
- * overwritten; and an edit replaces literal text, its line endings kept.
+ * overwritten; an edit replaces literal text, and a patch applies its
+ * hunks, its line endings kept; and a move writes a file's text, patched or
+ * not, at another path, then removes it.
  * Every path here is the box's own, absolute; the failures are `FsError`s.
  * @module @sleepymug/dsh-arun/world/box-files
  */
@@ -17,16 +19,20 @@ import {create} from '@bufbuild/protobuf';
 import {Code, ConnectError} from '@connectrpc/connect';
 import {FsError, FsTargetKey, FsVersion} from '@deepseek-ai/dsh-fs';
 import type {
+  FsDeleteOutcome,
   FsDirEntry,
   FsEditOutcome,
   FsEditRequest,
   FsErrorCode,
   FsInfo,
+  FsMoveOutcome,
   FsPathInfo,
   FsTarget,
   FsWriteIntent,
   FsWriteOutcome,
 } from '@deepseek-ai/dsh-fs';
+import {applyHunks} from '@deepseek-ai/dsh-fs-patch';
+import type {PatchHunk} from '@deepseek-ai/dsh-fs-patch';
 import {
   type FileInfo,
   FileType,
@@ -191,13 +197,15 @@ export async function listDirIn(
 
 /**
  * Write a file's text whole, as `expected` guards it, and give back its
- * version, and its text before, for a diff.
+ * version, and its text before, for a diff; a file made has `mode`'s
+ * permission bits, if given.
  */
 export async function writeTextIn(
   api: BoxApi,
   target: FsTarget,
   content: string,
   expected?: FsWriteIntent,
+  mode?: number,
 ): Promise<FsWriteOutcome> {
   const {displayPath} = target;
   const existing = await infoOf(
@@ -242,7 +250,10 @@ export async function writeTextIn(
       : expected?.kind === 'replaceIfVersion'
         ? {ifVersion: expected.version}
         : {};
-  const version = await write(api, target, content, guard);
+  const version = await write(api, target, content, {
+    ...guard,
+    ...(mode === undefined ? {} : {mode}),
+  });
   return {
     operation: existing === undefined ? 'create' : 'update',
     version,
@@ -261,51 +272,213 @@ export async function editTextIn(
   edit: FsEditRequest,
   expected?: {version: FsVersion},
 ): Promise<FsEditOutcome> {
+  const {text, original, existing} = await editable(
+    api,
+    target,
+    expected,
+    'edit',
+  );
+  const edited = applyLiteralEdit(original, edit, target.displayPath);
+  return {
+    version: await rewrite(api, target, text, edited, existing),
+    before: original,
+    after: edited,
+  };
+}
+
+/**
+ * Apply a patch's hunks to a file's text, as `expected` guards it, its line
+ * endings kept.
+ */
+export async function patchTextIn(
+  api: BoxApi,
+  target: FsTarget,
+  hunks: readonly PatchHunk[],
+  expected?: {version: FsVersion},
+): Promise<FsEditOutcome> {
+  const {text, original, existing} = await editable(
+    api,
+    target,
+    expected,
+    'patch',
+  );
+  const patched = patchOf(original, hunks, target.displayPath);
+  return {
+    version: await rewrite(api, target, text, patched, existing),
+    before: original,
+    after: patched,
+  };
+}
+
+/** Remove a regular file, as `expected` guards it. */
+export async function deleteFileIn(
+  api: BoxApi,
+  target: FsTarget,
+  expected?: {version: FsVersion},
+): Promise<FsDeleteOutcome> {
+  const existing = await current(api, target, expected, 'delete');
+  const before = await diffBasis(api, target, existing);
+  await ask(`delete "${target.displayPath}"`, () =>
+    api.remove({path: String(target.targetKey)}),
+  );
+  return {before};
+}
+
+/**
+ * Write a file's text, patched if `hunks` are given, at `destination`, its
+ * line endings and permission bits kept, then remove it, each as its guard
+ * has it.
+ */
+export async function moveFileIn(
+  api: BoxApi,
+  source: FsTarget,
+  destination: FsTarget,
+  options: {
+    hunks?: readonly PatchHunk[];
+    expectedSource?: {version: FsVersion};
+    expectedDestination?: FsWriteIntent;
+  },
+): Promise<FsMoveOutcome> {
+  if (String(source.targetKey) === String(destination.targetKey)) {
+    throw new FsError(
+      `cannot move "${source.displayPath}" to itself`,
+      'FS_SAME_TARGET',
+    );
+  }
+  const {text, original, existing} = await editable(
+    api,
+    source,
+    options.expectedSource,
+    'move',
+  );
+  const after =
+    options.hunks === undefined
+      ? original
+      : patchOf(original, options.hunks, source.displayPath);
+  const content =
+    lineEndingsOf(text) === 'CRLF' ? after.split('\n').join('\r\n') : after;
+  const destinationOutcome = await writeTextIn(
+    api,
+    destination,
+    content,
+    options.expectedDestination,
+    existing.mode,
+  );
+  const sourceBefore =
+    Buffer.byteLength(original, 'utf8') < DIFF_BASIS_MAX_BYTES
+      ? original
+      : null;
+  try {
+    await ask(`delete "${source.displayPath}"`, () =>
+      api.remove({path: String(source.targetKey)}),
+    );
+  } catch (error) {
+    if (!(error instanceof FsError)) throw error;
+    return {
+      sourceBefore,
+      destination: destinationOutcome,
+      sourceDeleted: false,
+      sourceFailure: {code: error.code, message: error.message},
+    };
+  }
+  return {sourceBefore, destination: destinationOutcome, sourceDeleted: true};
+}
+
+/**
+ * What is at a target, which must be a regular file, at the version
+ * `expected` says, if it says one.
+ */
+async function current(
+  api: BoxApi,
+  target: FsTarget,
+  expected: {version: FsVersion} | undefined,
+  verb: string,
+): Promise<FileInfo> {
   const {displayPath} = target;
   const existing = await infoOf(
     api,
     String(target.targetKey),
     true,
-    `edit "${displayPath}"`,
+    `${verb} "${displayPath}"`,
   );
   if (existing === undefined) {
     throw new FsError(
-      `cannot edit "${displayPath}": file changed since it was read`,
+      `cannot ${verb} "${displayPath}": file changed since it was read`,
       'FS_STALE_VERSION',
     );
   }
   if (kindOf(existing) !== 'file') {
     throw new FsError(
-      `cannot edit "${displayPath}": not a regular file`,
+      `cannot ${verb} "${displayPath}": not a regular file`,
       'FS_NOT_REGULAR_FILE',
     );
   }
   if (expected !== undefined && existing.version !== expected.version) {
     throw new FsError(
-      `cannot edit "${displayPath}": file changed since it was read`,
+      `cannot ${verb} "${displayPath}": file changed since it was read`,
       'FS_STALE_VERSION',
     );
   }
-  const raw = await read(api, target, 0, undefined, 'edit');
+  return existing;
+}
+
+/**
+ * A text file to change: what is there, its text as read, and that text with
+ * LF line endings.
+ */
+async function editable(
+  api: BoxApi,
+  target: FsTarget,
+  expected: {version: FsVersion} | undefined,
+  verb: string,
+): Promise<{existing: FileInfo; text: string; original: string}> {
+  const existing = await current(api, target, expected, verb);
+  const raw = await read(api, target, 0, undefined, verb);
   if (raw.includes(0)) {
     throw new FsError(
-      `cannot edit "${displayPath}": binary file`,
+      `cannot ${verb} "${target.displayPath}": binary file`,
       'FS_NOT_TEXT',
     );
   }
-  const text = decode(raw, 'edit', displayPath);
-  const original = normalize(text);
-  const edited = applyLiteralEdit(original, edit, displayPath);
-  // As it was read, or not at all: a file changed meanwhile fails as stale.
-  const version = await write(
+  const text = decode(raw, verb, target.displayPath);
+  return {existing, text, original: normalize(text)};
+}
+
+/**
+ * Write a changed text over the file it was read from, in its line endings,
+ * as it was read, or not at all: a file changed meanwhile fails as stale.
+ */
+async function rewrite(
+  api: BoxApi,
+  target: FsTarget,
+  text: string,
+  changed: string,
+  existing: FileInfo,
+): Promise<FsVersion> {
+  return await write(
     api,
     target,
     lineEndingsOf(text) === 'CRLF'
-      ? normalize(edited).split('\n').join('\r\n')
-      : edited,
+      ? normalize(changed).split('\n').join('\r\n')
+      : changed,
     {ifVersion: existing.version},
   );
-  return {version, before: original, after: edited};
+}
+
+/** A text with a patch's hunks applied, as dsh's local file system does. */
+function patchOf(
+  text: string,
+  hunks: readonly PatchHunk[],
+  displayPath: string,
+): string {
+  const result = applyHunks(text, hunks);
+  if (!result.ok) {
+    throw new FsError(
+      `cannot patch "${displayPath}": hunk at patch line ${result.failure.hunkLineNumber} (${result.failure.stage}) does not match`,
+      'FS_PATCH_MISMATCH',
+    );
+  }
+  return result.after;
 }
 
 /**
@@ -401,7 +574,7 @@ async function write(
   api: BoxApi,
   target: FsTarget,
   content: string,
-  guard: {exclusive?: boolean; ifVersion?: string},
+  guard: {exclusive?: boolean; ifVersion?: string; mode?: number},
 ): Promise<FsVersion> {
   const {displayPath} = target;
   try {
