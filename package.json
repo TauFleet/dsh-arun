@@ -1,7 +1,7 @@
 {
   "name": "@sleepymug/dsh-arun",
   "description": "Agents run as dsh sessions in boxes of fleet's gateway, served as arun backends: the runs, their boxes and their lifecycle, the box world a harness's agent preset includes, the runs' backend, which serves each harness's fleet service, the route `fleet` of dsh's LLM layer over the gateway's models, and the box terminal; the generic layer a harness, such as dsh-tau, is built on",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "type": "module",
   "exports": {
     ".": {
