@@ -177,8 +177,7 @@ Beside each part's own modules:
 
 dsh's `web` profile lists dsh-arun after dsh's base and web bundles, and the
 harnesses built on it after it, in `$DSH_HOME/profiles/web/package.json`, as
-dsh-tau's install has it
-(https://github.com/TauFleet/dsh-tau/blob/dev/docs/install.md):
+deploying a harness has it (docs/deploy.md):
 
 ```json
 {

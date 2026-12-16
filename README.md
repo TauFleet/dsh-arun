@@ -15,9 +15,18 @@ is furnished from it, and its agent preset; dsh-arun does the rest.
 | `@sleepymug/dsh-arun` | The dsh bundle: the runs and their boxes, the backend that serves each harness, the box world a harness's agent preset includes, the route `fleet` of the gateway's models, the box terminal, and its web UI tab | [docs/dsh-arun](docs/dsh-arun/index.md) |
 
 - What dsh-arun calls things of its own: [docs/VOCAB.md](docs/VOCAB.md).
-- Installing it is a harness's: it goes in a profile with the harness
-  built on it, as dsh-tau's install says
-  (https://github.com/TauFleet/dsh-tau/blob/dev/docs/install.md).
+
+## Deploying
+
+dsh-arun is deployed with a harness built on it, in a dsh profile whose
+bundles are dsh's base and web bundles, then dsh-arun's, then the harness's,
+beside fleet's gateway; the harness's own guide says how, as dsh-tau's
+(https://github.com/TauFleet/dsh-tau/blob/dev/docs/deploy.md). What every
+deployment of a harness has in common, the profile, the gateway's user and
+its services, images, what dsh's home keeps, and running it in a container:
+[docs/deploy.md](docs/deploy.md).
+
+## Developing
 
 ```
 pnpm install

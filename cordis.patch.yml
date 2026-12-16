@@ -1,6 +1,6 @@
 # dsh-arun's bundle patch: list dsh-arun after @deepseek-ai/dsh-base and
 # @deepseek-ai/dsh-web-app in a profile's bundles, and before each harness
-# built on it, such as @sleepymug/dsh-tau (docs/install.md). It needs fleet's
+# built on it, such as @sleepymug/dsh-tau (docs/deploy.md). It needs fleet's
 # gateway running, `fleet-gateway`, whose boxes the runs are in. Every session
 # the web UI makes stays as dsh has it; dsh-arun adds the runs and their boxes,
 # the backend that serves each harness's fleet service, the route `fleet` of
