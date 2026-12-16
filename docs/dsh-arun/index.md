@@ -171,7 +171,9 @@ Beside each part's own modules:
 - `@connectrpc/connect` and `@bufbuild/protobuf`, for the box API's calls
   and the services'.
 - pi-ai, `@earendil-works/pi-ai`, for the route `fleet`'s calls of the
-  gateway's models, at the version the gateway runs.
+  gateway's models, within its major version, `^1.10.0`, as the gateway
+  takes it: the models are the gateway's, and dsh-arun uses pi-ai's wire and
+  what it says of a model the gateway describes.
 
 ## How it runs
 

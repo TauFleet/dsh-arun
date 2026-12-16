@@ -118,7 +118,8 @@ such as `anthropic/claude-sonnet-4-5`, the route being `fleet`:
   `projectOffloadedImages` and `resolveImageAttachmentAccess`; dsh's
   attachment store, `@deepseek-ai/dsh-attachment`; and `@deepseek-ai/dsh-fs`,
   for where a host session's tools read an image.
-- pi-ai, `@earendil-works/pi-ai`, the version fleet's gateway runs: its
+- pi-ai, `@earendil-works/pi-ai`, within its major version, `^1.10.0`, as
+  fleet's gateway takes it: its
   pi-messages client, `normalizeContext`, `getSupportedThinkingLevels` and
   `isContextOverflow`, and its types.
 - `@sleepymug/fleet`'s `fleet.models`, `list` and `endpoint`, and
